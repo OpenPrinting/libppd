@@ -6,7 +6,7 @@
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
 //
-// Tests covered (54 assertions across 13 groups):
+// Tests covered (61 assertions across 14 groups):
 //
 //   Group  1  (T01-T05)  NULL / argument guards and smoke test.
 //                        ppdCreatePPDFromIPP2 returns NULL with errno
@@ -136,6 +136,18 @@
 //                        with "stackingorder=lastToFirst" (as reported
 //                        by e.g. an Epson ET-4950) needs Reverse.
 //
+//   Group 14  (T51-T57)  Labels from the printer strings file.  A
+//                        printer-strings-uri that is a local path is
+//                        loaded as the printer's strings file.  A line
+//                        break (LF or CR) in an option label, a choice
+//                        label or a localized choice must not start a
+//                        new PPD line; ":" and "<" are escaped and
+//                        round-trip; a label too long for a PPD line is
+//                        cut, without splitting a UTF-8 character or an
+//                        escape, so the PPD still opens; a preset's
+//                        localized name is written after the preset,
+//                        not inside its value.
+//
 // Design notes:
 //
 //   * Every test builds its IPP attribute set from scratch via ippNew(),
@@ -150,10 +162,12 @@
 //
 //   * Branches NOT exercised here (deliberate gaps, flagged for
 //     transparency):
-//       - printer-strings-uri loop (lines 520-585): makes a real HTTP
-//         GET via cupsDoRequest → cannot be driven hermetically.
+//       - printer-strings-uri language loop (lines 530-585): makes a
+//         real IPP request via cupsDoRequest → cannot be driven
+//         hermetically (Group 14 only loads the strings file).
 //       - InputSlot / MediaType / ColorModel / Duplex / OutputBin
-//         option blocks (lines 1387-1898): need full media-* IPP
+//         option blocks (lines 1387-1898), beyond the labels Group 14
+//         checks for ColorModel and MediaType: need full media-* IPP
 //         setups with media-col-database collections to produce
 //         non-degenerate output; the option-block emit logic itself
 //         is straightforward `ippContainsString` / cupsFilePrintf
@@ -163,9 +177,10 @@
 //       - Finishing options block (lines 1900-2403): exercises an
 //         enormous switch table of IPP finishings enums; an entire
 //         dedicated test file would be needed to do this justice.
-//       - Presets / constraints blocks (lines 2608-2795): driven by
-//         IPP collection attributes (preset-name=) that are tedious
-//         but trivial to construct; left for a future patch.
+//       - Presets / constraints blocks (lines 2608-2795), beyond the
+//         preset localization Group 14 checks:
+//         driven by IPP collection attributes (preset-name=) that are
+//         tedious but trivial to construct; left for a future patch.
 //       - urf-supported parse → bad_ppd at line 843: requires
 //         CUPS_RASTER_HAVE_APPLERASTER compile-time flag.
 //
@@ -252,6 +267,91 @@ make_pdf_ipp(void)
   return (resp);
 }
 
+// Write a printer strings file (the format a printer serves at its
+// printer-strings-uri) to a temporary file and point printer-strings-uri
+// at it; the generator loads a URI that is not http(s) as a local file.
+static void
+add_strings(ipp_t *resp, char *path, size_t pathsize, const char *strings)
+{
+  const char *tmpdir = getenv("TMPDIR");
+  int         fd;
+  FILE       *f;
+
+  snprintf(path, pathsize, "%s/test_ppd_generatorXXXXXX",
+           tmpdir ? tmpdir : "/tmp");
+  if ((fd = mkstemp(path)) < 0)
+  {
+    *path = '\0';
+    return;
+  }
+  if ((f = fdopen(fd, "w")) == NULL)
+  {
+    close(fd);
+    unlink(path);
+    *path = '\0';
+    return;
+  }
+  fputs(strings, f);
+  fclose(f);
+
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_URI, "printer-strings-uri",
+               NULL, path);
+}
+
+// Generate a PPD for resp and open it again with ppdOpenFile(), the way
+// CUPS loads it.  Returns NULL when either step fails.  When text is not
+// NULL, it gets the PPD file's contents (free() it).
+static ppd_file_t *
+generate_and_open(ipp_t *resp, char *buffer, size_t bufsize, char **text)
+{
+  ppd_file_t *ppd;
+
+  if (text)
+    *text = NULL;
+
+  buffer[0] = '\0';
+  if (!ppdCreatePPDFromIPP2(buffer, bufsize, resp, "Test", "application/pdf",
+                            0, 0, NULL, NULL, NULL, NULL, NULL, 0))
+    return (NULL);
+
+  if (text)
+    *text = slurp_file(buffer);
+  ppd = ppdOpenFile(buffer);
+  unlink(buffer);
+  return (ppd);
+}
+
+// Find a localization attribute ("*ll_CC.Option Choice/Text: """) that
+// ppdOpenFile() loaded.
+static ppd_attr_t *
+find_localization(ppd_file_t *ppd, const char *option, const char *choice)
+{
+  int         i;
+  const char *suffix;
+
+  for (i = 0; ppd && i < ppd->num_attrs; i ++)
+    if ((suffix = strchr(ppd->attrs[i]->name, '.')) != NULL &&
+        !strcmp(suffix + 1, option) && !strcmp(ppd->attrs[i]->spec, choice))
+      return (ppd->attrs[i]);
+
+  return (NULL);
+}
+
+// Add a job-presets-supported value with the given preset-name and an
+// extra member attribute.
+static void
+add_preset(ipp_t *resp, const char *name, ipp_tag_t member_tag,
+           const char *member_name, const char *member_value)
+{
+  ipp_t *preset = ippNew();
+
+  ippAddString(preset, IPP_TAG_ZERO, IPP_TAG_NAME, "preset-name", NULL, name);
+  ippAddString(preset, IPP_TAG_ZERO, member_tag, member_name, NULL,
+               member_value);
+  ippAddCollection(resp, IPP_TAG_PRINTER, "job-presets-supported", preset);
+  ippDelete(preset);
+}
+
 
 int                                          // O - Exit status (0 = all pass)
 main(void)
@@ -261,6 +361,11 @@ main(void)
   char           *ppd_text;
   char           *result;
   ipp_t          *resp;
+  char            strings_file[1024];
+  ppd_file_t     *ppd;
+  ppd_option_t   *option;
+  ppd_choice_t   *choice;
+  ppd_attr_t     *attr;
 
 
   // =========================================================================
@@ -1280,6 +1385,183 @@ main(void)
           strstr(ppd_text, "*PageStackOrder FaceUp: Reverse\n") != NULL);
   if (result == buffer) unlink(buffer);
   free(ppd_text);
+  ippDelete(resp);
+
+
+  // =========================================================================
+  // Group 14: Labels from the printer strings file (T51-T57)
+  // =========================================================================
+  //
+  // The strings file is the printer's: a line break in one of its labels
+  // must not start a new PPD line, and a label must not make a line too
+  // long for ppdOpen().
+
+  // T51 — Option label with a line feed: the label ends there and no
+  //       keyword follows it.
+  testBegin("strings file option label with LF does not add a PPD keyword");
+  resp = make_pdf_ipp();
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"print-color-mode\" = \"Color\\n*TestInjected: True\\n*%\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  option = ppd ? ppdFindOption(ppd, "ColorModel") : NULL;
+  testEndMessage(ppd && !ppdFindAttr(ppd, "TestInjected", NULL) &&
+                 option && !strcmp(option->text, "Color"),
+                 "ppd %s, *TestInjected %s, option text \"%s\"",
+                 ppd ? "opened" : "not opened",
+                 ppdFindAttr(ppd, "TestInjected", NULL) ? "found" : "absent",
+                 option ? option->text : "(none)");
+  ppdClose(ppd);
+  unlink(strings_file);
+  ippDelete(resp);
+
+  // T52 — Choice label with a carriage return (ppdOpen() ends a line at
+  //       a CR too).
+  testBegin("strings file choice label with CR does not add a PPD keyword");
+  resp = make_pdf_ipp();
+  {
+    const char *modes[2] = { "monochrome", "color" };
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "print-color-mode-supported", 2, NULL, modes);
+  }
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"print-color-mode.color\" = \"Colour\\r*TestInjected: True\\r*%\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  option = ppd ? ppdFindOption(ppd, "ColorModel") : NULL;
+  choice = option ? ppdFindChoice(option, "RGB") : NULL;
+  testEndMessage(ppd && !ppdFindAttr(ppd, "TestInjected", NULL) &&
+                 choice && !strcmp(choice->text, "Colour"),
+                 "ppd %s, *TestInjected %s, choice text \"%s\"",
+                 ppd ? "opened" : "not opened",
+                 ppdFindAttr(ppd, "TestInjected", NULL) ? "found" : "absent",
+                 choice ? choice->text : "(none)");
+  ppdClose(ppd);
+  unlink(strings_file);
+  ippDelete(resp);
+
+  // T53 — Choice label written as a localization attribute (MediaType)
+  //       with a carriage return: the localization ends there, and no
+  //       line follows it.
+  testBegin("strings file localized choice with CR does not add a PPD line");
+  resp = make_pdf_ipp();
+  {
+    const char *types[2] = { "stationery", "photographic" };
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "media-type-supported", 2, NULL, types);
+  }
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"media-type.photographic\" = \"Photo\\r*OpenUI *TestInjected\\r*%\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  attr = find_localization(ppd, "MediaType", "Photographic");
+  testEndMessage(ppd && !ppdFindOption(ppd, "TestInjected") &&
+                 attr && !strcmp(attr->text, "Photo"),
+                 "ppd %s, TestInjected option %s",
+                 ppd ? "opened" : "not opened",
+                 ppd && ppdFindOption(ppd, "TestInjected") ? "found" : "absent");
+  ppdClose(ppd);
+  unlink(strings_file);
+  ippDelete(resp);
+
+  // T54 — ":" and "<" in a label are escaped and come back unchanged.
+  testBegin("strings file label with \":\" and \"<\" round-trips");
+  resp = make_pdf_ipp();
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"print-color-mode\" = \"Mode: <Color>\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  option = ppd ? ppdFindOption(ppd, "ColorModel") : NULL;
+  testEndMessage(option && !strcmp(option->text, "Mode: <Color>"),
+                 "option text=\"%s\"", option ? option->text : "(none)");
+  ppdClose(ppd);
+  unlink(strings_file);
+  ippDelete(resp);
+
+  // T55 — A label longer than a PPD line is cut to the size of the
+  //       option text, so the PPD still opens.
+  testBegin("strings file label of 300 characters is cut so the PPD opens");
+  resp = make_pdf_ipp();
+  {
+    char long_strings[512];
+
+    snprintf(long_strings, sizeof(long_strings),
+             "\"print-color-mode\" = \"%0300d\";\n", 0);
+    add_strings(resp, strings_file, sizeof(strings_file), long_strings);
+  }
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), &ppd_text);
+  {
+    char expected[256];
+
+    snprintf(expected, sizeof(expected),
+             "*OpenUI *ColorModel/%0*d: PickOne\n", PPD_MAX_TEXT - 1, 0);
+    testEndMessage(ppd && ppd_text && strstr(ppd_text, expected),
+                   "ppd %s", ppd ? "opened" : "not opened");
+  }
+  ppdClose(ppd);
+  free(ppd_text);
+  unlink(strings_file);
+  ippDelete(resp);
+
+  // T56 — The cut does not split a UTF-8 character or a ":" escape.
+  testBegin("strings file label cut keeps whole characters and escapes");
+  {
+    static const char * const tails[2] = { "\xC3\xA9", ":" };
+					// "é" at offset 79, ":" at offset 78
+    char long_strings[512],
+         expected[256],
+         a_s[PPD_MAX_TEXT];		// PPD_MAX_TEXT - 1 'a's
+    int  j,
+         pass = 1;
+
+    memset(a_s, 'a', sizeof(a_s) - 1);
+    a_s[sizeof(a_s) - 1] = '\0';
+
+    for (j = 0; j < 2; j ++)
+    {
+      int len = PPD_MAX_TEXT - 2 - j;	// Number of 'a's before the tail
+
+      resp = make_pdf_ipp();
+      snprintf(long_strings, sizeof(long_strings),
+               "\"print-color-mode\" = \"%.*s%s\";\n", len, a_s,
+               tails[j]);
+      add_strings(resp, strings_file, sizeof(strings_file), long_strings);
+      ppd = generate_and_open(resp, buffer, sizeof(buffer), &ppd_text);
+      snprintf(expected, sizeof(expected),
+               "*OpenUI *ColorModel/%.*s: PickOne\n", len, a_s);
+      if (!ppd || !ppd_text || !strstr(ppd_text, expected))
+      {
+        pass = 0;
+        testMessage("tail %d: ppd %s, \"%s\" %s", j,
+                    ppd ? "opened" : "not opened", expected,
+                    ppd_text && strstr(ppd_text, expected) ? "found" : "not found");
+      }
+      ppdClose(ppd);
+      free(ppd_text);
+      unlink(strings_file);
+      ippDelete(resp);
+    }
+    testEnd(pass);
+  }
+
+  // T57 — A preset's localized name is a localization attribute after
+  //       the preset, not part of the preset's value.
+  testBegin("strings file preset name is written outside the preset value");
+  resp = make_pdf_ipp();
+  add_preset(resp, "draft", IPP_TAG_KEYWORD, "print-color-mode",
+             "monochrome");
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"draft\" = \"Quick Draft\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  attr = ppd ? ppdFindAttr(ppd, "APPrinterPreset", NULL) : NULL;
+  {
+    ppd_attr_t *localization = find_localization(ppd, "APPrinterPreset",
+                                                 "Draft");
+
+    testEndMessage(attr && attr->value &&
+                   !strstr(attr->value, "Quick Draft") &&
+                   strstr(attr->value, "*print-color-mode monochrome") &&
+                   localization && !strcmp(localization->text, "Quick Draft"),
+                   "localization %s", localization ? "found" : "not found");
+  }
+  ppdClose(ppd);
+  unlink(strings_file);
   ippDelete(resp);
 
 

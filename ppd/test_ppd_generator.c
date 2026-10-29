@@ -6,7 +6,7 @@
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
 //
-// Tests covered (61 assertions across 14 groups):
+// Tests covered (64 assertions across 15 groups):
 //
 //   Group  1  (T01-T05)  NULL / argument guards and smoke test.
 //                        ppdCreatePPDFromIPP2 returns NULL with errno
@@ -147,6 +147,13 @@
 //                        escape, so the PPD still opens; a preset's
 //                        localized name is written after the preset,
 //                        not inside its value.
+//
+//   Group 15  (T58-T60)  Printer values written as PPD keywords.
+//                        print-scaling-supported keywords still become
+//                        choices; text values or invalid keywords with
+//                        a line break in -supported attributes, and
+//                        invalid -default values, do not add PPD
+//                        keywords.
 //
 // Design notes:
 //
@@ -1562,6 +1569,68 @@ main(void)
   }
   ppdClose(ppd);
   unlink(strings_file);
+  ippDelete(resp);
+
+
+  // =========================================================================
+  // Group 15: Printer values written as PPD keywords (T58-T60)
+  // =========================================================================
+
+  // T58 — print-scaling-supported keywords become print-scaling choices.
+  testBegin("print-scaling-supported keywords → *print-scaling choices");
+  resp = make_pdf_ipp();
+  {
+    const char *scalings[2] = { "auto", "fit" };
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "print-scaling-supported", 2, NULL, scalings);
+  }
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  option = ppd ? ppdFindOption(ppd, "print-scaling") : NULL;
+  testEnd(option && ppdFindChoice(option, "auto") &&
+          ppdFindChoice(option, "fit"));
+  ppdClose(ppd);
+  ippDelete(resp);
+
+  // T59 — print-scaling-supported sent as text, or a keyword value with
+  //       a line break in print-rendering-intent-supported, is not a valid
+  //       keyword and is not written to the PPD.
+  testBegin("-supported values with LF do not add a PPD keyword");
+  resp = make_pdf_ipp();
+  {
+    const char *values[2] = { "auto", "fit\n*TestInjected: True\n*%" };
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_TEXT,
+                  "print-scaling-supported", 2, NULL, values);
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "print-rendering-intent-supported", 2, NULL, values);
+  }
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  testEndMessage(ppd && !ppdFindAttr(ppd, "TestInjected", NULL),
+                 "ppd %s, *TestInjected %s", ppd ? "opened" : "not opened",
+                 ppdFindAttr(ppd, "TestInjected", NULL) ? "found" : "absent");
+  ppdClose(ppd);
+  ippDelete(resp);
+
+  // T60 — print-content-optimize-default as a name with a line break is
+  //       not valid and is not written to the PPD.
+  testBegin("print-content-optimize-default with LF does not add a PPD keyword");
+  resp = make_pdf_ipp();
+  {
+    const char *optimizes[2] = { "auto", "photo" };
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "print-content-optimize-supported", 2, NULL, optimizes);
+  }
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_NAME,
+               "print-content-optimize-default", NULL,
+               "photo\n*TestInjected: True");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  option = ppd ? ppdFindOption(ppd, "print-content-optimize") : NULL;
+  testEndMessage(ppd && !ppdFindAttr(ppd, "TestInjected", NULL) &&
+                 option && !strcmp(option->defchoice, "auto"),
+                 "ppd %s, *TestInjected %s, default \"%s\"",
+                 ppd ? "opened" : "not opened",
+                 ppdFindAttr(ppd, "TestInjected", NULL) ? "found" : "absent",
+                 option ? option->defchoice : "(none)");
+  ppdClose(ppd);
   ippDelete(resp);
 
 

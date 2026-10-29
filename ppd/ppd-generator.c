@@ -2425,7 +2425,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       cupsFilePrintf(fp, "*cupsFinishingTemplate %s: \"\n", ppdname);
       for (finishing_attr = ippGetFirstAttribute(finishing_col); finishing_attr;
 	   finishing_attr = ippGetNextAttribute(finishing_col)) {
-        if (ippGetValueTag(finishing_attr) == IPP_TAG_BEGIN_COLLECTION) {
+        if (ippGetValueTag(finishing_attr) == IPP_TAG_BEGIN_COLLECTION &&
+	    ippValidateAttribute(finishing_attr)) {
 	  const char *name = ippGetName(finishing_attr);
 					// Member attribute name
 
@@ -2529,13 +2530,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 				 IPP_TAG_ZERO)) != NULL &&
 	(ippGetValueTag(attr) == IPP_TAG_NAME ||
 	 ippGetValueTag(attr) == IPP_TAG_NAMELANG ||
-	 ippGetValueTag(attr) == IPP_TAG_KEYWORD))
+	 ippGetValueTag(attr) == IPP_TAG_KEYWORD) &&
+	ippValidateAttribute(attr))
       strlcpy(ppdname, ippGetString(attr, 0, NULL), sizeof(ppdname));
     else
       strlcpy(ppdname, "auto", sizeof(ppdname));
 
     if ((attr = ippFindAttribute(supported, "print-content-optimize-supported",
-				 IPP_TAG_ZERO)) != NULL &&
+				 IPP_TAG_KEYWORD)) != NULL &&
+	ippValidateAttribute(attr) &&
 	(count = ippGetCount(attr)) > 1)
     {
       human_readable = cfCatalogLookUpOption("print-content-optimize",
@@ -2571,13 +2574,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 				 IPP_TAG_ZERO)) != NULL &&
 	(ippGetValueTag(attr) == IPP_TAG_NAME ||
 	 ippGetValueTag(attr) == IPP_TAG_NAMELANG ||
-	 ippGetValueTag(attr) == IPP_TAG_KEYWORD))
+	 ippGetValueTag(attr) == IPP_TAG_KEYWORD) &&
+	ippValidateAttribute(attr))
       strlcpy(ppdname, ippGetString(attr, 0, NULL), sizeof(ppdname));
     else
       strlcpy(ppdname, "auto", sizeof(ppdname));
 
     if ((attr = ippFindAttribute(supported, "print-rendering-intent-supported",
-				 IPP_TAG_ZERO)) != NULL &&
+				 IPP_TAG_KEYWORD)) != NULL &&
+	ippValidateAttribute(attr) &&
 	(count = ippGetCount(attr)) > 1)
     {
       human_readable = cfCatalogLookUpOption("print-rendering-intent",
@@ -2615,13 +2620,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 				 IPP_TAG_ZERO)) != NULL &&
 	(ippGetValueTag(attr) == IPP_TAG_NAME ||
 	 ippGetValueTag(attr) == IPP_TAG_NAMELANG ||
-	 ippGetValueTag(attr) == IPP_TAG_KEYWORD))
+	 ippGetValueTag(attr) == IPP_TAG_KEYWORD) &&
+	ippValidateAttribute(attr))
       strlcpy(ppdname, ippGetString(attr, 0, NULL), sizeof(ppdname));
     else
       strlcpy(ppdname, "auto", sizeof(ppdname));
 
     if ((attr = ippFindAttribute(supported, "print-scaling-supported",
-				 IPP_TAG_ZERO)) != NULL &&
+				 IPP_TAG_KEYWORD)) != NULL &&
+	ippValidateAttribute(attr) &&
 	(count = ippGetCount(attr)) > 1)
     {
       human_readable = cfCatalogLookUpOption("print-scaling",

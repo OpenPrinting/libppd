@@ -72,8 +72,10 @@ typedef struct _ppd_size_s                // **** Media Size (cups_size_t of lib
 
 static int	http_connect(http_t **http, const char *url, char *resource,
 			     size_t ressize);
+static const char *ppd_label(const char *text, const char *defval,
+			     char *buffer, size_t bufsize);
 static int	ppd_output_bin_reverse(const char *properties, const char *keyword);
-static void	ppd_put_string(cups_file_t *fp, cups_lang_t *lang, const char *ppd_option, const char *ppd_choice, const char *pwg_msgid);
+static void	ppd_put_string(cups_file_t *fp, cups_lang_t *lang, const char *ppd_option, const char *ppd_choice, const char *text);
 
 
 //
@@ -327,6 +329,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
                                         // Printer-specific option UI strings
   char                  *human_readable,
                         *human_readable2;
+  char			label[PPD_MAX_TEXT];
+					// Translation text for the PPD
+  const char		*text;		// Translation text or NULL
   const char		*keyword;	// Keyword value
   cups_array_t		*fin_options = NULL;
 					// Finishing options
@@ -1241,11 +1246,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  *suffix = '\0';
       }
 
+      // Leave room for " (Borderless)" in the translation text...
+      text = ppd_label(human_readable, NULL, label,
+		       strstr(ppdsizename, ".Borderless") ?
+		       sizeof(label) - 13 : sizeof(label));
       cupsFilePrintf(fp, "*PageSize %s%s%s%s: \"<</PageSize[%s %s]>>setpagedevice\"\n",
 		     ppdsizename,
-		     (human_readable ? "/" : ""),
-		     (human_readable ? human_readable : ""),
-		     (human_readable && strstr(ppdsizename, ".Borderless") ?
+		     (text ? "/" : ""),
+		     (text ? text : ""),
+		     (text && strstr(ppdsizename, ".Borderless") ?
 		      " (Borderless)" : ""),
 		     twidth, tlength);
     }
@@ -1290,11 +1299,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  *suffix = '\0';
       }
 
+      // Leave room for " (Borderless)" in the translation text...
+      text = ppd_label(human_readable, NULL, label,
+		       strstr(ppdsizename, ".Borderless") ?
+		       sizeof(label) - 13 : sizeof(label));
       cupsFilePrintf(fp, "*PageRegion %s%s%s%s: \"<</PageSize[%s %s]>>setpagedevice\"\n",
 		     ppdsizename,
-		     (human_readable ? "/" : ""),
-		     (human_readable ? human_readable : ""),
-		     (human_readable && strstr(ppdsizename, ".Borderless") ?
+		     (text ? "/" : ""),
+		     (text ? text : ""),
+		     (text && strstr(ppdsizename, ".Borderless") ?
 		      " (Borderless)" : ""),
 		     twidth, tlength);
     }
@@ -1518,7 +1531,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*OpenUI *InputSlot/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *InputSlot\n",
-		   (human_readable ? human_readable : "Media Source"));
+		   ppd_label(human_readable, "Media Source", label,
+			     sizeof(label)));
     if (have_default)
       cupsFilePrintf(fp, "*DefaultInputSlot: %s\n", ppdname);
     for (i = 0; i < count; i ++)
@@ -1543,7 +1557,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       }
       else
       {
-	cupsFilePrintf(fp, "*InputSlot %s%s%s:\"\"\n", ppdname, human_readable ? "/" : "", human_readable ? human_readable : "");
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
+	cupsFilePrintf(fp, "*InputSlot %s%s%s:\"\"\n", ppdname, text ? "/" : "", text ? text : "");
 	ppd_put_string(fp, lang, "InputSlot", ppdname, human_readable);
       }
     }
@@ -1569,7 +1584,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
     cupsFilePrintf(fp, "*OpenUI *MediaType/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *MediaType\n"
 		   "*DefaultMediaType: %s\n",
-		   (human_readable ? human_readable : "Media Type"),
+		   ppd_label(human_readable, "Media Type", label,
+			     sizeof(label)),
 		   ppdname);
     for (i = 0; i < count; i ++)
     {
@@ -1640,14 +1656,16 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  first_choice = 0;
 	  cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 			 "*OrderDependency: 10 AnySetup *ColorModel\n",
-			 (human_readable ? human_readable : "Color Mode"));
+			 ppd_label(human_readable, "Color Mode", label,
+				   sizeof(label)));
 	}
 
 	human_readable2 = cfCatalogLookUpChoice("bi-level", "print-color-mode",
 						opt_strings_catalog,
 						printer_opt_strings_catalog);
         cupsFilePrintf(fp, "*ColorModel FastGray/%s: \"\"\n",
-		       (human_readable2 ? human_readable2 : "Text"));
+		       ppd_label(human_readable2, "Text", label,
+				 sizeof(label)));
 
         if (!default_color_set && !default_color)
 	  default_color = "FastGray";
@@ -1659,7 +1677,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  first_choice = 0;
 	  cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 			 "*OrderDependency: 10 AnySetup *ColorModel\n",
-			 (human_readable ? human_readable : "Color Mode"));
+			 ppd_label(human_readable, "Color Mode", label,
+				   sizeof(label)));
 	}
 
 	human_readable2 = cfCatalogLookUpChoice("process-bi-level",
@@ -1667,7 +1686,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 						opt_strings_catalog,
 						printer_opt_strings_catalog);
         cupsFilePrintf(fp, "*ColorModel ProcessFastGray/%s: \"\"\n",
-		       (human_readable2 ? human_readable2 : "Process Text"));
+		       ppd_label(human_readable2, "Process Text", label,
+				 sizeof(label)));
       }
       else if (!strcmp(keyword, "auto-monochrome"))
       {
@@ -1676,7 +1696,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  first_choice = 0;
 	  cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 			 "*OrderDependency: 10 AnySetup *ColorModel\n",
-			 (human_readable ? human_readable : "Color Mode"));
+			 ppd_label(human_readable, "Color Mode", label,
+				   sizeof(label)));
 	}
 
 	human_readable2 = cfCatalogLookUpChoice("auto-monochrome",
@@ -1684,7 +1705,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 						opt_strings_catalog,
 						printer_opt_strings_catalog);
         cupsFilePrintf(fp, "*ColorModel AutoGray/%s: \"\"\n",
-		       (human_readable2 ? human_readable2 : "Auto Monochrome"));
+		       ppd_label(human_readable2, "Auto Monochrome", label,
+				 sizeof(label)));
       }
       else if (!strcmp(keyword, "monochrome"))
       {
@@ -1693,7 +1715,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  first_choice = 0;
 	  cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 			 "*OrderDependency: 10 AnySetup *ColorModel\n",
-			 (human_readable ? human_readable : "Color Mode"));
+			 ppd_label(human_readable, "Color Mode", label,
+				   sizeof(label)));
 	}
 
 	human_readable2 = cfCatalogLookUpChoice("monochrome",
@@ -1701,7 +1724,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 						opt_strings_catalog,
 						printer_opt_strings_catalog);
         cupsFilePrintf(fp, "*ColorModel Gray/%s: \"\"\n",
-		       (human_readable2 ? human_readable2 : "Monochrome"));
+		       ppd_label(human_readable2, "Monochrome", label,
+				 sizeof(label)));
 
         if (!default_color_set &&
 	    (!default_color || !strcmp(default_color, "FastGray")))
@@ -1714,7 +1738,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  first_choice = 0;
 	  cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 			 "*OrderDependency: 10 AnySetup *ColorModel\n",
-			 (human_readable ? human_readable : "Color Mode"));
+			 ppd_label(human_readable, "Color Mode", label,
+				   sizeof(label)));
 	}
 
 	human_readable2 = cfCatalogLookUpChoice("process-monochrome",
@@ -1722,8 +1747,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 						opt_strings_catalog,
 						printer_opt_strings_catalog);
         cupsFilePrintf(fp, "*ColorModel ProcessGray/%s: \"\"\n",
-		       (human_readable2 ? human_readable2 :
-			"Process Monochrome"));
+		       ppd_label(human_readable2, "Process Monochrome", label,
+				 sizeof(label)));
       }
       else if (!strcmp(keyword, "color"))
       {
@@ -1732,14 +1757,16 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  first_choice = 0;
 	  cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 			 "*OrderDependency: 10 AnySetup *ColorModel\n",
-			 (human_readable ? human_readable : "Color Mode"));
+			 ppd_label(human_readable, "Color Mode", label,
+				   sizeof(label)));
 	}
 
 	human_readable2 = cfCatalogLookUpChoice("color", "print-color-mode",
 						opt_strings_catalog,
 						printer_opt_strings_catalog);
         cupsFilePrintf(fp, "*ColorModel RGB/%s: \"\"\n",
-		       (human_readable2 ? human_readable2 : "Color"));
+		       ppd_label(human_readable2, "Color", label,
+				 sizeof(label)));
 
         if (!default_color_set)
 	  default_color = "RGB";
@@ -1757,7 +1784,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 						  opt_strings_catalog,
 						  printer_opt_strings_catalog);
 	  cupsFilePrintf(fp, "*ColorModel Gray/%s: \"\"\n",
-			 (human_readable2 ? human_readable2 : "Grayscale"));
+			 ppd_label(human_readable2, "Grayscale", label,
+				   sizeof(label)));
 	}
       }
     }
@@ -1781,7 +1809,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
   {
     cupsFilePrintf(fp, "*OpenUI *ColorModel/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *ColorModel\n",
-		   (human_readable ? human_readable : "Color Mode"));
+		   ppd_label(human_readable, "Color Mode", label,
+			     sizeof(label)));
     if (color)
     {
       // Color printer according to DNS-SD (or unknown)
@@ -1809,22 +1838,25 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
     cupsFilePrintf(fp, "*OpenUI *Duplex/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *Duplex\n"
 		   "*DefaultDuplex: None\n",
-		   (human_readable ? human_readable : "2-Sided Printing"));
+		   ppd_label(human_readable, "2-Sided Printing", label,
+			     sizeof(label)));
     human_readable = cfCatalogLookUpChoice("one-sided", "sides",
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*Duplex None/%s: \"<</Duplex false>>setpagedevice\"\n",
-		   (human_readable ? human_readable : "Off"));
+		   ppd_label(human_readable, "Off", label, sizeof(label)));
     human_readable = cfCatalogLookUpChoice("two-sided-long-edge", "sides",
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*Duplex DuplexNoTumble/%s: \"<</Duplex true/Tumble false>>setpagedevice\"\n",
-		   (human_readable ? human_readable : "On (Portrait)"));
+		   ppd_label(human_readable, "On (Portrait)", label,
+			     sizeof(label)));
     human_readable = cfCatalogLookUpChoice("two-sided-short-edge", "sides",
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*Duplex DuplexTumble/%s: \"<</Duplex true/Tumble true>>setpagedevice\"\n",
-		   (human_readable ? human_readable : "On (Landscape)"));
+		   ppd_label(human_readable, "On (Landscape)", label,
+			     sizeof(label)));
     cupsFilePrintf(fp, "*CloseUI: *Duplex\n");
 
     if ((attr = ippFindAttribute(supported, "urf-supported",
@@ -1892,7 +1924,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
     cupsFilePrintf(fp, "*OpenUI *OutputBin/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *OutputBin\n"
 		   "*DefaultOutputBin: %s\n",
-		   (human_readable ? human_readable : "Output Bin"),
+		   ppd_label(human_readable, "Output Bin", label,
+			     sizeof(label)),
 		   ppdname);
     attr2 = ippFindAttribute(supported, "printer-output-tray", IPP_TAG_STRING);
     for (i = 0; i < count; i ++)
@@ -2006,14 +2039,14 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*OpenUI *StapleLocation/%s: PickOne\n",
-		     (human_readable ? human_readable : "Staple"));
+		     ppd_label(human_readable, "Staple", label, sizeof(label)));
       cupsFilePuts(fp, "*OrderDependency: 10 AnySetup *StapleLocation\n");
       cupsFilePuts(fp, "*DefaultStapleLocation: None\n");
       human_readable = cfCatalogLookUpChoice("3", "finishings",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*StapleLocation None/%s: \"\"\n",
-		     (human_readable ? human_readable : "None"));
+		     ppd_label(human_readable, "None", label, sizeof(label)));
 
       for (; i < count; i ++)
       {
@@ -2097,14 +2130,14 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*OpenUI *FoldType/%s: PickOne\n",
-		     (human_readable ? human_readable : "Fold"));
+		     ppd_label(human_readable, "Fold", label, sizeof(label)));
       cupsFilePuts(fp, "*OrderDependency: 10 AnySetup *FoldType\n");
       cupsFilePuts(fp, "*DefaultFoldType: None\n");
       human_readable = cfCatalogLookUpChoice("3", "finishings",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*FoldType None/%s: \"\"\n",
-		     (human_readable ? human_readable : "None"));
+		     ppd_label(human_readable, "None", label, sizeof(label)));
 
       for (; i < count; i ++)
       {
@@ -2195,14 +2228,14 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*OpenUI *PunchMedia/%s: PickOne\n",
-		     (human_readable ? human_readable : "Punch"));
+		     ppd_label(human_readable, "Punch", label, sizeof(label)));
       cupsFilePuts(fp, "*OrderDependency: 10 AnySetup *PunchMedia\n");
       cupsFilePuts(fp, "*DefaultPunchMedia: None\n");
       human_readable = cfCatalogLookUpChoice("3", "finishings",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*PunchMedia None/%s: \"\"\n",
-		     (human_readable ? human_readable : "None"));
+		     ppd_label(human_readable, "None", label, sizeof(label)));
 
       for (i = 0; i < count; i ++)
       {
@@ -2260,7 +2293,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*OpenUI *Booklet/%s: Boolean\n",
-		     (human_readable ? human_readable : "Booklet"));
+		     ppd_label(human_readable, "Booklet", label,
+			       sizeof(label)));
       cupsFilePuts(fp, "*OrderDependency: 10 AnySetup *Booklet\n");
       cupsFilePuts(fp, "*DefaultBooklet: False\n");
       cupsFilePuts(fp, "*Booklet False: \"\"\n");
@@ -2299,14 +2333,14 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*OpenUI *CutMedia/%s: PickOne\n",
-		     (human_readable ? human_readable : "Cut"));
+		     ppd_label(human_readable, "Cut", label, sizeof(label)));
       cupsFilePuts(fp, "*OrderDependency: 10 AnySetup *CutMedia\n");
       cupsFilePuts(fp, "*DefaultCutMedia: None\n");
       human_readable = cfCatalogLookUpChoice("3", "finishings",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*CutMedia None/%s: \"\"\n",
-		     (human_readable ? human_readable : "None"));
+		     ppd_label(human_readable, "None", label, sizeof(label)));
 
       for (i = 0; i < count; i ++)
       {
@@ -2353,14 +2387,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*OpenUI *cupsFinishingTemplate/%s: PickOne\n",
-		   (human_readable ? human_readable : "Finishing Template"));
+		   ppd_label(human_readable, "Finishing Template", label,
+			     sizeof(label)));
     cupsFilePuts(fp, "*OrderDependency: 10 AnySetup *cupsFinishingTemplate\n");
     cupsFilePuts(fp, "*DefaultcupsFinishingTemplate: None\n");
     human_readable = cfCatalogLookUpChoice("3", "finishings",
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*cupsFinishingTemplate None/%s: \"\"\n",
-		   (human_readable ? human_readable : "None"));
+		   ppd_label(human_readable, "None", label, sizeof(label)));
 
     templates = cupsArrayNew((cups_array_cb_t)strcmp, NULL, NULL, 0, NULL, NULL);
     count     = ippGetCount(attr);
@@ -2388,7 +2423,6 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	human_readable = (char *)keyword;
       ppdPwgPpdizeName(keyword, ppdname, sizeof(ppdname));
       cupsFilePrintf(fp, "*cupsFinishingTemplate %s: \"\n", ppdname);
-      ppd_put_string(fp, lang, "cupsFinishingTemplate", ppdname, human_readable);
       for (finishing_attr = ippGetFirstAttribute(finishing_col); finishing_attr;
 	   finishing_attr = ippGetNextAttribute(finishing_col)) {
         if (ippGetValueTag(finishing_attr) == IPP_TAG_BEGIN_COLLECTION) {
@@ -2400,6 +2434,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	}
       }
       cupsFilePuts(fp, "\"\n");
+      ppd_put_string(fp, lang, "cupsFinishingTemplate", ppdname, human_readable);
       cupsFilePuts(fp, "*End\n");
     }
 
@@ -2451,21 +2486,22 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
     cupsFilePrintf(fp, "*OpenUI *cupsPrintQuality/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *cupsPrintQuality\n"
 		   "*DefaultcupsPrintQuality: Normal\n",
-		   (human_readable ? human_readable : "Print Quality"));
+		   ppd_label(human_readable, "Print Quality", label,
+			     sizeof(label)));
     if (ippContainsInteger(quality, IPP_QUALITY_DRAFT))
     {
       human_readable = cfCatalogLookUpChoice("3", "print-quality",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*cupsPrintQuality Draft/%s: \"<</HWResolution[%d %d]>>setpagedevice\"\n",
-		     (human_readable ? human_readable : "Draft"),
+		     ppd_label(human_readable, "Draft", label, sizeof(label)),
 		     min_res->x, min_res->y);
     }
     human_readable = cfCatalogLookUpChoice("4", "print-quality",
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*cupsPrintQuality Normal/%s: \"<</HWResolution[%d %d]>>setpagedevice\"\n",
-		   (human_readable ? human_readable : "Normal"),
+		   ppd_label(human_readable, "Normal", label, sizeof(label)),
 		   common_def->x, common_def->y);
     if (ippContainsInteger(quality, IPP_QUALITY_HIGH))
     {
@@ -2473,7 +2509,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*cupsPrintQuality High/%s: \"<</HWResolution[%d %d]>>setpagedevice\"\n",
-		     (human_readable ? human_readable : "High"),
+		     ppd_label(human_readable, "High", label, sizeof(label)),
 		     max_res->x, max_res->y);
     }
     cupsFilePuts(fp, "*CloseUI: *cupsPrintQuality\n");
@@ -2508,7 +2544,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       cupsFilePrintf(fp, "*OpenUI *print-content-optimize/%s: PickOne\n"
 		     "*OrderDependency: 10 AnySetup *print-content-optimize\n"
 		     "*Defaultprint-content-optimize: %s\n",
-		     (human_readable ? human_readable : "Print Optimization"),
+		     ppd_label(human_readable, "Print Optimization", label,
+			       sizeof(label)),
 		     ppdname);
       for (i = 0; i < count; i ++) {
 	keyword = ippGetString(attr, i, NULL);
@@ -2517,10 +2554,11 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					       "print-content-optimize",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
 	cupsFilePrintf(fp, "*print-content-optimize %s%s%s: \"\"\n",
 		       keyword,
-		       (human_readable ? "/" : ""),
-		       (human_readable ? human_readable : ""));
+		       (text ? "/" : ""),
+		       (text ? text : ""));
       }
       cupsFilePuts(fp, "*CloseUI: *print-content-optimize\n");
     }
@@ -2548,8 +2586,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       cupsFilePrintf(fp, "*OpenUI *cupsRenderingIntent/%s: PickOne\n"
 		     "*OrderDependency: 10 AnySetup *cupsRenderingIntent\n"
 		     "*DefaultcupsRenderingIntent: %s\n",
-		     (human_readable ? human_readable :
-		      "Print Rendering Intent"),
+		     ppd_label(human_readable, "Print Rendering Intent", label,
+			       sizeof(label)),
 		     ppdname);
       for (i = 0; i < count; i ++)
       {
@@ -2559,10 +2597,11 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 					       "print-rendering-intent",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
 	cupsFilePrintf(fp, "*cupsRenderingIntent %s%s%s: \"<</cupsRenderingIntent (%s)>>setpagedevice\"\n",
 		       keyword,
-		       (human_readable ? "/" : ""),
-		       (human_readable ? human_readable : ""),
+		       (text ? "/" : ""),
+		       (text ? text : ""),
 		       keyword);
       }
       cupsFilePuts(fp, "*CloseUI: *cupsRenderingIntent\n");
@@ -2591,7 +2630,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       cupsFilePrintf(fp, "*OpenUI *print-scaling/%s: PickOne\n"
 		     "*OrderDependency: 10 AnySetup *print-scaling\n"
 		     "*Defaultprint-scaling: %s\n",
-		     (human_readable ? human_readable : "Print Scaling"),
+		     ppd_label(human_readable, "Print Scaling", label,
+			       sizeof(label)),
 		     ppdname);
       for (i = 0; i < count; i ++)
       {
@@ -2600,10 +2640,11 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	human_readable = cfCatalogLookUpChoice((char *)keyword, "print-scaling",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
 	cupsFilePrintf(fp, "*print-scaling %s%s%s: \"\"\n",
 		       keyword,
-		       (human_readable ? "/" : ""),
-		       (human_readable ? human_readable : ""));
+		       (text ? "/" : ""),
+		       (text ? text : ""));
       }
       cupsFilePuts(fp, "*CloseUI: *print-scaling\n");
     }
@@ -2623,7 +2664,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 		   "*Defaultphone: None\n"
 		   "*phone None: \"\"\n"
 		   "*CloseUI: *phone\n",
-		   (human_readable ? human_readable : "Phone Number"));
+		   ppd_label(human_readable, "Phone Number", label,
+			     sizeof(label)));
     cupsFilePrintf(fp,"*Customphone True: \"\"\n"
 		   "*ParamCustomphone Text: 1 string 0 64\n");
 
@@ -2635,7 +2677,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 		   "*DefaultfaxPrefix: None\n"
 		   "*faxPrefix None: \"\"\n"
 		   "*CloseUI: *faxPrefix\n",
-		   (human_readable ? human_readable : "Pre-Dial Number"));
+		   ppd_label(human_readable, "Pre-Dial Number", label,
+			     sizeof(label)));
     cupsFilePrintf(fp,"*CustomfaxPrefix True: \"\"\n"
 		   "*ParamCustomfaxPrefix Text: 1 string 0 64\n");
   }
@@ -2668,7 +2711,6 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 				 opt_strings_catalog,
 				 printer_opt_strings_catalog);
       cupsFilePrintf(fp, "*APPrinterPreset %s: \"\n", ppdname);
-      ppd_put_string(fp, lang, "APPrinterPreset", ppdname, localized_name);
 
       for (member = ippGetFirstAttribute(preset); member;
 	   member = ippGetNextAttribute(preset))
@@ -2816,6 +2858,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       }
 
       cupsFilePuts(fp, "\"\n*End\n");
+
+      ppdPwgPpdizeName(preset_name, ppdname, sizeof(ppdname));
+      ppd_put_string(fp, lang, "APPrinterPreset", ppdname, localized_name);
     }
   }
 
@@ -2963,36 +3008,86 @@ ppd_output_bin_reverse(
 }
 
 
-/*
- * 'ppd_put_strings()' - Write localization attributes to a PPD file.
- */
+//
+// 'ppd_label()' - Make a localized string safe to use as the translation
+//                 text of a PPD option or choice.
+//
+// The text may come from the printer's strings file, so it is cut at the
+// first control character (which would start a new PPD line), ":" and "<"
+// are escaped as hex, and it is cut to fit the buffer, which should hold
+// PPD_MAX_TEXT bytes, without splitting an escape or a UTF-8 character.
+//
+
+static const char *			// O - Translation text or default
+ppd_label(const char *text,		// I - Localized text or NULL
+	  const char *defval,		// I - Default text or NULL
+	  char       *buffer,		// O - Translation buffer
+	  size_t     bufsize)		// I - Size of translation buffer
+{
+  char	*bufptr,			// Pointer into buffer
+	*bufend;			// End of buffer
+
+
+  if (!text)
+    return (defval);
+
+  for (bufptr = buffer, bufend = buffer + bufsize - 1;
+       (*text & 255) >= ' ';
+       text ++)
+  {
+    if (*text == ':' || *text == '<')
+    {
+      // Escape ":" and "<"...
+      if (bufend - bufptr < 4)
+	break;
+
+      snprintf(bufptr, 5, "<%02X>", *text);
+      bufptr += 4;
+    }
+    else if (bufptr < bufend)
+      *bufptr++ = *text;
+    else
+      break;
+  }
+
+  if ((*text & 0xc0) == 0x80)
+  {
+    // Text was cut inside a UTF-8 character, drop the start of it...
+    while (bufptr > buffer && (bufptr[-1] & 0xc0) == 0x80)
+      bufptr --;
+    if (bufptr > buffer && (bufptr[-1] & 0xc0) == 0xc0)
+      bufptr --;
+  }
+
+  *bufptr = '\0';
+
+  return (buffer[0] ? buffer : defval);
+}
+
+
+//
+// 'ppd_put_string()' - Write a localization attribute to a PPD file.
+//
 
 static void
-ppd_put_string(cups_file_t  *fp,	/* I - PPD file */
-               cups_lang_t  *lang,	/* I - Language */
-	       const char   *ppd_option,/* I - PPD option */
-	       const char   *ppd_choice,/* I - PPD choice */
-	       const char   *text)	/* I - Localized text */
+ppd_put_string(cups_file_t  *fp,	// I - PPD file
+               cups_lang_t  *lang,	// I - Language
+	       const char   *ppd_option,// I - PPD option
+	       const char   *ppd_choice,// I - PPD choice
+	       const char   *text)	// I - Localized text
 {
-  if (!text)
+  char	label[PPD_MAX_TEXT];		// Translation text
+
+
+  if ((text = ppd_label(text, NULL, label, sizeof(label))) == NULL)
     return;
 
-  // Add the first line of localized text...
+  // Add the localized text...
 #if CUPS_VERSION_MAJOR > 2
-  cupsFilePrintf(fp, "*%s.%s %s/", cupsLangGetName(lang), ppd_option, ppd_choice);
+  cupsFilePrintf(fp, "*%s.%s %s/%s: \"\"\n", cupsLangGetName(lang), ppd_option,
+		 ppd_choice, text);
 #else
-  cupsFilePrintf(fp, "*%s.%s %s/", lang->language, ppd_option, ppd_choice);
+  cupsFilePrintf(fp, "*%s.%s %s/%s: \"\"\n", lang->language, ppd_option,
+		 ppd_choice, text);
 #endif // CUPS_VERSION_MAJOR > 2
-
-  while (*text && *text != '\n')
-  {
-    // Escape ":" and "<"...
-    if (*text == ':' || *text == '<')
-      cupsFilePrintf(fp, "<%02X>", *text);
-    else
-      cupsFilePutChar(fp, *text);
-
-    text ++;
-  }
-  cupsFilePuts(fp, ": \"\"\n");
 }

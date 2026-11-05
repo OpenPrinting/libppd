@@ -1548,11 +1548,15 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
     ppd = filter_data_ext->ppd;
 
   if (universal_parameters.actual_output_type)
+  {
     strncpy(output, universal_parameters.actual_output_type,
 	    sizeof(output) - 1);
+    output[sizeof(output) - 1] = '\0';
+  }
   else
   {
     strncpy(output, data->final_content_type, sizeof(output) - 1);
+    output[sizeof(output) - 1] = '\0';
 
     if (ppd)
     {
@@ -1606,6 +1610,7 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
 
 	  // String of the "*cupsfilter:" or "*cupsfilter2:" line
 	  strncpy(buf, filter, sizeof(buf) - 1);
+	  buf[sizeof(buf) - 1] = '\0';
 
 	  // Separate the words
 	  in = ptr = buf;

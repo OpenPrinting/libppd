@@ -519,6 +519,7 @@ ppdLoadAttributes(
     {
       // String of the "*cupsfilter:" or "*cupsfilter2:" line
       strncpy(buf, filter, sizeof(buf) - 1);
+      buf[sizeof(buf) - 1] = '\0';
 
       // Do not count in "comandto..." filters
       if (strstr(buf, " commandto"))

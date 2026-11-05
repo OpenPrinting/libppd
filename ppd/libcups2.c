@@ -593,7 +593,10 @@ ppd_message_load(cups_lang_t *lang)	// I - Language
 
   // Directory supplied by environment variable CUPS_LOCALEDIR
   if ((p = getenv("CUPS_LOCALEDIR")) != NULL)
+  {
     strncpy (localedir, p, sizeof(localedir) - 1);
+    localedir[sizeof(localedir) - 1] = '\0';
+  }
   else
   {
     // Determine CUPS datadir (usually /usr/share/cups)

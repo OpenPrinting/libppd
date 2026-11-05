@@ -2454,6 +2454,9 @@ read_tar(cups_file_t *fp,		// I - Archive to read
     // Grab size and name from tar header and return...
     //
 
+    record.header.pathname[sizeof(record.header.pathname) - 1] = '\0';
+    record.header.prefix[sizeof(record.header.prefix) - 1] = '\0';
+
     if (record.header.prefix[0])
       snprintf(name, namesize, "%s/%s", record.header.prefix,
                record.header.pathname);

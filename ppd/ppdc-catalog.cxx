@@ -70,6 +70,7 @@ ppdcCatalog::ppdcCatalog(const char *l,	// I - Locale
       char	baseloc[3];		// Base locale...
 
       strncpy(baseloc, l, sizeof(baseloc) - 1);
+      baseloc[sizeof(baseloc) - 1] = '\0';
       snprintf(pofile, sizeof(pofile), "%s/locale/%s/cups_%s.po", c,
                baseloc, baseloc);
 

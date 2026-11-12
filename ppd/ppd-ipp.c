@@ -1421,7 +1421,7 @@ ppdLoadAttributes(
   else if (pc->sides_option && pc->sides_2sided_short &&
 	   ppdIsMarked(ppd, pc->sides_option, pc->sides_2sided_short))
     ippAddString(attrs, IPP_TAG_PRINTER, IPP_CONST_TAG(IPP_TAG_KEYWORD),
-		 "sides-default", NULL, "two-sided-long-short");
+		 "sides-default", NULL, "two-sided-short-edge");
   else
     ippAddString(attrs, IPP_TAG_PRINTER, IPP_CONST_TAG(IPP_TAG_KEYWORD),
 		 "sides-default", NULL, "one-sided");

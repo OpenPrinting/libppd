@@ -461,7 +461,7 @@ ppdFilterLoadPPD(cf_filter_data_t *data) // I/O - Job and printer data
     // Hardware copies
     // If there is a "Copies" option in the PPD file, assure that hardware
     // copies are implemented as described by this option
-    snprintf(buf, sizeof(buf), "%d", hw_copies);
+    snprintf(buf, sizeof(buf), "%d", data->copies);
     ppdMarkOption(ppd, "Copies", buf);
   }
 

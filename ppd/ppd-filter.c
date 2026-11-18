@@ -1236,7 +1236,7 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
   const char    *val;
   int           streaming = 0;
   int           ret = 1;
-  size_t        bytes;
+  ssize_t       bytes;
   char          buf[8192];
   int           outfds[2], pid = -1;
   FILE          *fp;
@@ -1287,7 +1287,7 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
       // Just pass through the data unchanged...
       fp = fdopen(outputfd, "w");
       while ((bytes = read(inputfd, buf, sizeof(buf))) > 0)
-	fwrite(buf, 1, bytes, fp);
+	fwrite(buf, 1, (size_t)bytes, fp);
       close(inputfd);
       fclose(fp);
       ret = 0;
@@ -1382,7 +1382,7 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
 		  hw_copies, hw_collate);
   }
   while ((bytes = read(outfds[0], buf, sizeof(buf))) > 0)
-    fwrite(buf, 1, bytes, fp);
+    fwrite(buf, 1, (size_t)bytes, fp);
   close(outfds[0]);
   if (filter_data_ext)
     ppdEmitJCLEnd(filter_data_ext->ppd, fp);

@@ -6,7 +6,7 @@
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
 //
-// Tests covered (52 assertions across 14 groups):
+// Tests covered (53 assertions across 14 groups):
 //
 //   Group  1  (T01-T08)  NULL / argument guards.  ppdFilterLoadPPDFile
 //                        rejects NULL / empty / non-existent paths with
@@ -1382,12 +1382,13 @@ main(void)
 
 
   // =========================================================================
-  // Group 14: ppdFilterExternalCUPS passes the page size (T52)
+  // Group 14: ppdFilterExternalCUPS passes the page size (T52-T53)
   // =========================================================================
 
   // T52 — ppdFilterLoadPPD() replaces PageSize=A4 by media-col, the CUPS
   //       filter must still get PageSize=A4 and not fall back to the
   //       PPD's default (Letter).
+  // T53 — The caller's parameters and their option array stay unchanged.
   testBegin("ppdFilterExternalCUPS passes PageSize=A4 to the CUPS filter");
   {
     char sh_path[] = "/tmp/test_ppd_filter_sh_XXXXXX";
@@ -1398,6 +1399,7 @@ main(void)
     int ifd = open("/dev/null", O_RDONLY);
     char out_buf[4096];
     ssize_t out_len = 0;
+    cups_option_t *saved_options;
 
     memset(out_buf, 0, sizeof(out_buf));
     if (sfd >= 0 && ofd >= 0 && ifd >= 0 &&
@@ -1414,6 +1416,9 @@ main(void)
 
       memset(&ext_params, 0, sizeof(ext_params));
       ext_params.filter = sh_path;
+      ext_params.num_options = cupsAddOption("Foo", "Bar", 0,
+					     &ext_params.options);
+      saved_options = ext_params.options;
       rc = ppdFilterExternalCUPS(ifd, ofd, 0, &data, &ext_params);
       free_filter_data(&data);
 
@@ -1424,14 +1429,25 @@ main(void)
       }
 
       testEndMessage(rc == 0 && out_len > 0 &&
-		     strstr(out_buf, "PageSize=A4") != NULL,
+		     strstr(out_buf, "PageSize=A4") != NULL &&
+		     strstr(out_buf, "Foo=Bar") != NULL,
                      "rc=%d argv[5]=\"%s\"", rc, out_buf);
+
+      testBegin("ppdFilterExternalCUPS leaves the caller's options unchanged");
+      testEndMessage(ext_params.num_options == 1 &&
+		     ext_params.options == saved_options &&
+		     !strcmp(ext_params.options[0].name, "Foo") &&
+		     !strcmp(ext_params.options[0].value, "Bar"),
+		     "num_options=%d", ext_params.num_options);
+      cupsFreeOptions(ext_params.num_options, ext_params.options);
     }
     else
     {
       if (sfd >= 0) close(sfd);
       if (ofd >= 0) close(ofd);
       if (ifd >= 0) close(ifd);
+      testEndMessage(false, "mkstemp failed");
+      testBegin("ppdFilterExternalCUPS leaves the caller's options unchanged");
       testEndMessage(false, "mkstemp failed");
     }
 

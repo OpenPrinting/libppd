@@ -1433,6 +1433,24 @@ ppdFilterPDFToPDF(int inputfd,         // I - File descriptor input stream
 
 
 //
+// 'universal_can_output()' - Can ppdFilterUniversal() produce this format?
+//
+
+static int
+universal_can_output(const char *type)
+{
+  return (strcasecmp(type, "application/vnd.cups-raster") == 0 ||
+	  strcasecmp(type, "application/vnd.cups-pdf") == 0 ||
+	  strcasecmp(type, "application/vnd.cups-postscript") == 0 ||
+	  strcasecmp(type, "application/pdf") == 0 ||
+	  strcasecmp(type, "image/pwg-raster") == 0 ||
+	  strcasecmp(type, "image/urf") == 0 ||
+	  strcasecmp(type, "application/PCLm") == 0 ||
+	  strcasecmp(type, "application/postscript") == 0);
+}
+
+
+//
 // 'ppdFilterUniversal()' - Wrapper for the filter function
 //                          cfFilterUniversal() to add PPD file
 //                          support to it.
@@ -1589,14 +1607,7 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
 	      // Must have our FINAL_CONTENT_TYPE as output
 	      strcasecmp(out, final_output) == 0 &&
 	      // Must have as input a format we are able to produce
-	      (strcasecmp(in, "application/vnd.cups-raster") == 0 ||
-	       strcasecmp(in, "application/vnd.cups-pdf") == 0 ||
-	       strcasecmp(in, "application/vnd.cups-postscript") == 0 ||
-	       strcasecmp(in, "application/pdf") == 0 ||
-	       strcasecmp(in, "image/pwg-raster") == 0 ||
-	       strcasecmp(in, "image/urf") == 0 ||
-	       strcasecmp(in, "application/PCLm") == 0 ||
-	       strcasecmp(in, "application/postscript") == 0))
+	      universal_can_output(in))
 	  {
 	    if (log) log(ld, CF_LOGLEVEL_DEBUG,
 			 "ppdFilterUniversal:       --> Selecting this line");
@@ -1628,6 +1639,18 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
 		       filter);
 	}
       }
+    }
+
+    // If we cannot produce FINAL_CONTENT_TYPE, CUPS has put another
+    // filter (from a .convs file) between us and the PPD's filter. CUPS
+    // does not tell us that filter's input format, so produce PDF, the
+    // input format of nearly all such filters (gstopxl, ...).
+    if (!universal_can_output(output))
+    {
+      if (log) log(ld, CF_LOGLEVEL_DEBUG,
+		   "ppdFilterUniversal: Cannot produce %s, another filter must follow, so producing application/vnd.cups-pdf",
+		   output);
+      strncpy(output, "application/vnd.cups-pdf", sizeof(output) - 1);
     }
   }
 

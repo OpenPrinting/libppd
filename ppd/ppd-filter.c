@@ -1053,6 +1053,9 @@ ppdFilterExternalCUPS(int inputfd,         // I - File descriptor input stream
   int           i;
   char          *filter_name;        // Filter name for logging
   char          **envp = NULL;       // Environment variables for filter
+  int           num_options = 0;     // Options with page size added
+  cups_option_t *options = NULL;
+  ppd_choice_t  *choice;
   int           status;
   cf_logfunc_t  log = data->logfunc;
   void          *ld = data->logdata;
@@ -1151,6 +1154,31 @@ ppdFilterExternalCUPS(int inputfd,         // I - File descriptor input stream
   params.envp = envp;
 
   //
+  // ppdFilterLoadPPD() has replaced "PageSize" and "media" by
+  // "media-col", which CUPS filters do not understand, so they would
+  // fall back to the default page size of the PPD file. Give them
+  // the page size marked in the PPD instead.
+  //
+
+  if (params.exec_mode < 2 &&
+      filter_data_ext && filter_data_ext->ppd &&
+      !cupsGetOption("PageSize", data->num_options, data->options) &&
+      !cupsGetOption("media", data->num_options, data->options) &&
+      !cupsGetOption("PageSize", params.num_options, params.options) &&
+      (choice = ppdFindMarkedChoice(filter_data_ext->ppd,
+				    "PageSize")) != NULL)
+  {
+    for (i = 0; i < params.num_options; i ++)
+      num_options = cupsAddOption(params.options[i].name,
+				  params.options[i].value,
+				  num_options, &options);
+    num_options = cupsAddOption("PageSize", choice->choice,
+				num_options, &options);
+    params.num_options = num_options;
+    params.options = options;
+  }
+
+  //
   // Call cfFilterExternal() to do the actual work
   //
 
@@ -1162,6 +1190,8 @@ ppdFilterExternalCUPS(int inputfd,         // I - File descriptor input stream
   //
   // Clean up
   //
+
+  cupsFreeOptions(num_options, options);
 
   if (envp)
   {

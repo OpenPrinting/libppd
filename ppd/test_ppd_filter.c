@@ -6,7 +6,7 @@
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
 //
-// Tests covered (51 assertions across 13 groups):
+// Tests covered (52 assertions across 14 groups):
 //
 //   Group  1  (T01-T08)  NULL / argument guards.  ppdFilterLoadPPDFile
 //                        rejects NULL / empty / non-existent paths with
@@ -1378,6 +1378,65 @@ main(void)
 
     unlink(ras_path);
     unlink(ps_path);
+  }
+
+
+  // =========================================================================
+  // Group 14: ppdFilterExternalCUPS passes the page size (T52)
+  // =========================================================================
+
+  // T52 — ppdFilterLoadPPD() replaces PageSize=A4 by media-col, the CUPS
+  //       filter must still get PageSize=A4 and not fall back to the
+  //       PPD's default (Letter).
+  testBegin("ppdFilterExternalCUPS passes PageSize=A4 to the CUPS filter");
+  {
+    char sh_path[] = "/tmp/test_ppd_filter_sh_XXXXXX";
+    char out_path[] = "/tmp/test_ppd_filter_out_XXXXXX";
+    static const char sh_text[] = "#!/bin/sh\necho \"$5\"\n";
+    int sfd = mkstemp(sh_path);
+    int ofd = mkstemp(out_path);
+    int ifd = open("/dev/null", O_RDONLY);
+    char out_buf[4096];
+    ssize_t out_len = 0;
+
+    memset(out_buf, 0, sizeof(out_buf));
+    if (sfd >= 0 && ofd >= 0 && ifd >= 0 &&
+        write(sfd, sh_text, sizeof(sh_text) - 1) ==
+	(ssize_t)(sizeof(sh_text) - 1))
+    {
+      close(sfd);
+      sfd = -1;
+      chmod(sh_path, 0700);
+
+      init_filter_data(&data);
+      data.num_options = cupsAddOption("PageSize", "A4", 0, &data.options);
+      rc = ppdFilterLoadPPDFile(&data, ppd_path);
+
+      memset(&ext_params, 0, sizeof(ext_params));
+      ext_params.filter = sh_path;
+      rc = ppdFilterExternalCUPS(ifd, ofd, 0, &data, &ext_params);
+      free_filter_data(&data);
+
+      if ((ofd = open(out_path, O_RDONLY)) >= 0)
+      {
+        out_len = read(ofd, out_buf, sizeof(out_buf) - 1);
+	close(ofd);
+      }
+
+      testEndMessage(rc == 0 && out_len > 0 &&
+		     strstr(out_buf, "PageSize=A4") != NULL,
+                     "rc=%d argv[5]=\"%s\"", rc, out_buf);
+    }
+    else
+    {
+      if (sfd >= 0) close(sfd);
+      if (ofd >= 0) close(ofd);
+      if (ifd >= 0) close(ifd);
+      testEndMessage(false, "mkstemp failed");
+    }
+
+    unlink(sh_path);
+    unlink(out_path);
   }
 
 

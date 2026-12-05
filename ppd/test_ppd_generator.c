@@ -155,6 +155,11 @@
 //                        invalid -default values, do not add PPD
 //                        keywords.
 //
+//   Group 16  (T61)      PPD encoding.  Labels are UTF-8, so the PPD
+//                        says "*LanguageEncoding: UTF-8" and a label
+//                        with non-ASCII characters comes back unchanged
+//                        from ppdOpenFile().
+//
 // Design notes:
 //
 //   * Every test builds its IPP attribute set from scratch via ippNew(),
@@ -1631,6 +1636,29 @@ main(void)
                  ppdFindAttr(ppd, "TestInjected", NULL) ? "found" : "absent",
                  option ? option->defchoice : "(none)");
   ppdClose(ppd);
+  ippDelete(resp);
+
+
+  // =========================================================================
+  // Group 16: PPD encoding (T61)
+  // =========================================================================
+
+  // T61 — Labels are UTF-8, so the PPD must say so.  With
+  //       "*LanguageEncoding: ISOLatin1" ppdOpenFile() converts them
+  //       again and "″" or "ä" come out garbled.
+  testBegin("UTF-8 label comes back unchanged from ppdOpenFile()");
+  resp = make_pdf_ipp();
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"print-color-mode\" = \"3 x 5\xE2\x80\xB3 Gl\xC3\xA4nzend\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), &ppd_text);
+  option = ppd ? ppdFindOption(ppd, "ColorModel") : NULL;
+  testEndMessage(ppd_text && strstr(ppd_text, "*LanguageEncoding: UTF-8\n") &&
+                 option && !strcmp(option->text,
+                                   "3 x 5\xE2\x80\xB3 Gl\xC3\xA4nzend"),
+                 "option text=\"%s\"", option ? option->text : "(none)");
+  ppdClose(ppd);
+  free(ppd_text);
+  unlink(strings_file);
   ippDelete(resp);
 
 

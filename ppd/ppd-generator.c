@@ -461,7 +461,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
   cupsFilePuts(fp, "*FormatVersion: \"4.3\"\n");
   cupsFilePrintf(fp, "*FileVersion: \"%s\"\n", VERSION);
   cupsFilePuts(fp, "*LanguageVersion: English\n");
-  cupsFilePuts(fp, "*LanguageEncoding: ISOLatin1\n");
+  cupsFilePuts(fp, "*LanguageEncoding: UTF-8\n");
   cupsFilePuts(fp, "*PSVersion: \"(3010.000) 0\"\n");
   cupsFilePuts(fp, "*LanguageLevel: \"3\"\n");
   cupsFilePuts(fp, "*FileSystem: False\n");

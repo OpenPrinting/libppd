@@ -6,7 +6,7 @@
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
 //
-// Tests covered (62 assertions across 12 groups):
+// Tests covered (65 assertions across 13 groups):
 //
 //   Group 1  (T01-T07)  NULL-pc guard checks — every public function that
 //                       accepts a ppd_cache_t* must return NULL/no-crash when
@@ -40,6 +40,8 @@
 //                       Resolution choices whose pixel count does not fit in
 //                       32 bits (65536x65536) are ranked against the default
 //                       resolution, as the default and as a choice.
+//   Group 13 (T63-T65)  ppdCacheGetPageSize() — of two sizes within 5 points
+//                       of the request (Legal, B-Oficio) the closest wins.
 //
 // Design: entirely hermetic — the PPD is loaded from a static string via
 // tmpfile() + ppdOpen() so no external files are required at build or CI
@@ -241,6 +243,51 @@ static const char presets_ppd_text[] =
   "*ImageableArea Letter: \"18 18 594 774\"\n"
   "*DefaultPaperDimension: Letter\n"
   "*PaperDimension Letter: \"612 792\"\n";
+
+
+//
+// Minimal PPD for the closest page size tests (Group 13).  Legal and
+// B-Oficio differ by less than 5 points in both dimensions and Legal comes
+// first.
+//
+
+static const char oficio_ppd_text[] =
+  "*PPD-Adobe: \"4.3\"\n"
+  "*FormatVersion: \"4.3\"\n"
+  "*FileVersion: \"1.0\"\n"
+  "*LanguageVersion: English\n"
+  "*LanguageEncoding: ISOLatin1\n"
+  "*PCFileName: \"OFICIO.PPD\"\n"
+  "*Product: \"(OficioTest)\"\n"
+  "*ModelName: \"PPD Oficio Test Printer\"\n"
+  "*ShortNickName: \"OficioTest\"\n"
+  "*NickName: \"PPD Oficio Test Printer\"\n"
+  "*PSVersion: \"(3010.000) 0\"\n"
+  "*LanguageLevel: \"3\"\n"
+  "*ColorDevice: False\n"
+  "*DefaultColorSpace: Gray\n"
+  "*FileSystem: False\n"
+  "*Throughput: \"1\"\n"
+  "*LandscapeOrientation: Plus90\n"
+  "*TTRasterizer: Type42\n"
+  "*OpenUI *PageSize/Media Size: PickOne\n"
+  "*OrderDependency: 10 AnySetup *PageSize\n"
+  "*DefaultPageSize: Legal\n"
+  "*PageSize Legal/US Legal: \"<</PageSize[612 1008]>>setpagedevice\"\n"
+  "*PageSize B-Oficio/Oficio: \"<</PageSize[612.2 1006.3]>>setpagedevice\"\n"
+  "*CloseUI: *PageSize\n"
+  "*OpenUI *PageRegion: PickOne\n"
+  "*OrderDependency: 10 AnySetup *PageRegion\n"
+  "*DefaultPageRegion: Legal\n"
+  "*PageRegion Legal: \"<</PageSize[612 1008]>>setpagedevice\"\n"
+  "*PageRegion B-Oficio: \"<</PageSize[612.2 1006.3]>>setpagedevice\"\n"
+  "*CloseUI: *PageRegion\n"
+  "*DefaultImageableArea: Legal\n"
+  "*ImageableArea Legal: \"18 18 594 990\"\n"
+  "*ImageableArea B-Oficio: \"18 18 594.2 988.3\"\n"
+  "*DefaultPaperDimension: Legal\n"
+  "*PaperDimension Legal: \"612 1008\"\n"
+  "*PaperDimension B-Oficio: \"612.2 1006.3\"\n";
 
 
 //
@@ -870,6 +917,57 @@ main(void)
     "\"<</HWResolution[65536 65536]>>setpagedevice\"\n"
     "*CloseUI: *Resolution\n",
     "600dpi", "65536dpi");
+
+
+  // =========================================================================
+  // Group 13: ppdCacheGetPageSize() picks the closest size (T63–T65)
+  //
+  // Sizes within 5 points of the requested size are candidates.  If more
+  // than one is, the closest one must win and not just the first one.
+  // =========================================================================
+
+  {
+    ppd_file_t	*ppd_of;		// Legal + B-Oficio PPD
+    ppd_cache_t	*pc_of = NULL;		// Its cache
+
+    // T63 — The cache for the Legal + B-Oficio PPD gets created.
+    testBegin("ppdCacheCreateWithPPD(Legal + B-Oficio)");
+    if ((f = tmpfile()) != NULL)
+    {
+      fputs(oficio_ppd_text, f);
+      rewind(f);
+      ppd_of = ppdOpen(f);
+      fclose(f);
+    }
+    else
+      ppd_of = NULL;
+    if (ppd_of)
+      pc_of = ppdCacheCreateWithPPD(ppd_of);
+    testEnd(pc_of != NULL);
+
+    if (pc_of)
+    {
+      // T64 — B-Oficio requested as a custom size, like PAPPL does.
+      testBegin("ppdCacheGetPageSize(\"custom_215.97x355mm_215.97x355mm\") "
+		"returns \"B-Oficio\"");
+      val = ppdCacheGetPageSize(pc_of, NULL,
+				"custom_215.97x355mm_215.97x355mm", NULL);
+      testEndMessage(val != NULL && !strcmp(val, "B-Oficio"),
+		     "got \"%s\"", val ? val : "(null)");
+
+      // T65 — Legal requested as a custom size still gives Legal.
+      testBegin("ppdCacheGetPageSize(\"custom_215.9x355.6mm_215.9x355.6mm\") "
+		"returns \"Legal\"");
+      val = ppdCacheGetPageSize(pc_of, NULL,
+				"custom_215.9x355.6mm_215.9x355.6mm", NULL);
+      testEndMessage(val != NULL && !strcmp(val, "Legal"),
+		     "got \"%s\"", val ? val : "(null)");
+
+      ppdCacheDestroy(pc_of);
+    }
+    if (ppd_of)
+      ppdClose(ppd_of);
+  }
 
 
   // =========================================================================

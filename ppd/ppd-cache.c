@@ -3846,7 +3846,8 @@ ppdCacheGetPageSize(
 		dbottom,		// Difference in bottom margins
 		dtop,			// Difference in top margins
 		dmin,			// Minimum difference
-		dclosest;		// Closest difference
+		dclosest,		// Closest difference
+		dbest;			// Smallest size difference
   const char	*ppd_name;		// PPD media name
 
 
@@ -3956,6 +3957,21 @@ ppdCacheGetPageSize(
   if (!ppd_name || _ppd_strncasecmp(ppd_name, "Custom.", 7) ||
       _ppd_strncasecmp(ppd_name, "custom_", 7))
   {
+    //
+    // Some sizes are within the epsilon below of each other, like Legal
+    // and B-Oficio, so use only the closest of the sizes in range...
+    //
+
+    dbest = 2 * 176;
+    for (i = pc->num_sizes, size = pc->sizes; i > 0; i --, size ++)
+    {
+      dwidth  = abs(size->width - jobsize.width);
+      dlength = abs(size->length - jobsize.length);
+
+      if (dwidth < 176 && dlength < 176 && dwidth + dlength < dbest)
+	dbest = dwidth + dlength;
+    }
+
     for (i = pc->num_sizes, size = pc->sizes; i > 0; i --, size ++)
     {
       //
@@ -3966,7 +3982,8 @@ ppdCacheGetPageSize(
       dwidth  = size->width - jobsize.width;
       dlength = size->length - jobsize.length;
 
-      if (dwidth <= -176 || dwidth >= 176 || dlength <= -176 || dlength >= 176)
+      if (dwidth <= -176 || dwidth >= 176 || dlength <= -176 || dlength >= 176 ||
+	  abs(dwidth) + abs(dlength) > dbest)
 	continue;
 
       if (margins_set)

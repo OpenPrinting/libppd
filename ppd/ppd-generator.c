@@ -1108,11 +1108,15 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
   attr = ippGetFirstAttribute(supported); // first attribute
   while (attr)                        // loop through all the attributes
   {
-    if ((is_apple && strncasecmp(ippGetName(attr), "urf-", 4) == 0) ||
-	(is_pwg && strncasecmp(ippGetName(attr), "pwg-raster-", 11) == 0) ||
-	(is_pclm && strncasecmp(ippGetName(attr), "pclm-", 5) == 0))
+    // ippGetName() returns NULL for the separator between attribute groups.
+    const char *attrname = ippGetName(attr);
+
+    if (attrname &&
+	((is_apple && strncasecmp(attrname, "urf-", 4) == 0) ||
+	 (is_pwg && strncasecmp(attrname, "pwg-raster-", 11) == 0) ||
+	 (is_pclm && strncasecmp(attrname, "pclm-", 5) == 0)))
     {
-      ppdPwgPpdizeName(ippGetName(attr), ppdname, sizeof(ppdname));
+      ppdPwgPpdizeName(attrname, ppdname, sizeof(ppdname));
       cupsFilePrintf(fp, "*cups%s: ", ppdname);
       ipp_tag_t tag = ippGetValueTag(attr);
       count = ippGetCount(attr);

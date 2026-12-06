@@ -81,7 +81,10 @@
 //                        manual_copies=1 → *cupsManualCopies True; an
 //                        empty supported set (no recognized PDL) →
 //                        goto bad_ppd at line 974 → NULL return AND
-//                        unlinked PPD file.
+//                        unlinked PPD file.  A group separator between
+//                        two attribute groups (ippAddSeparator) makes
+//                        ippGetName() return NULL, and the raster loop
+//                        (ppd-generator.c:1111) must skip it.
 //
 //   Group  8  (T28-T30)  cupsManualCopies / cupsSingleFile / boilerplate.
 //                        *cupsSingleFile: True is always emitted (line
@@ -941,6 +944,32 @@ main(void)
           strstr(ppd_text,
                  "*cupsFilter2: \"image/pwg-raster image/pwg-raster 0 -\"") &&
           strstr(ppd_text, "*cupsManualCopies: True"));
+  if (result == buffer) unlink(buffer);
+  free(ppd_text);
+  ippDelete(resp);
+
+  // T26b — a group separator (ippAddSeparator) between two attribute
+  //        groups makes ippGetName() return NULL for the separator.  The
+  //        raster-attribute loop (ppd-generator.c:1111) must skip it
+  //        instead of passing NULL to strncasecmp().
+  testBegin("group separator between attribute groups does not crash");
+  resp = ippNew();
+  add_format(resp, "image/pwg-raster");
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+               "pwg-raster-document-type-supported", NULL, "sgray_8");
+  ippAddResolution(resp, IPP_TAG_PRINTER,
+                   "pwg-raster-document-resolution-supported",
+                   IPP_RES_PER_INCH, 600, 600);
+  ippAddSeparator(resp);
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+               "pwg-raster-document-type-supported", NULL, "srgb_8");
+  result = ppdCreatePPDFromIPP2(buffer, sizeof(buffer), resp,
+                                "Test", "image/pwg-raster",
+                                0, 0, NULL, NULL, NULL, NULL, NULL, 0);
+  ppd_text = result ? slurp_file(buffer) : NULL;
+  testEnd(result == buffer && ppd_text &&
+          strstr(ppd_text,
+                 "*cupsFilter2: \"image/pwg-raster image/pwg-raster 0 -\""));
   if (result == buffer) unlink(buffer);
   free(ppd_text);
   ippDelete(resp);

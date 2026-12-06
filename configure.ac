@@ -189,7 +189,7 @@ AC_SUBST(CUPS_STATEDIR)
 # ========================
 # Check for libcupsfilters
 # ========================
-PKG_CHECK_MODULES([LIBCUPSFILTERS], [libcupsfilters])
+PKG_CHECK_MODULES([LIBCUPSFILTERS], [libcupsfilters >= 2.0.0])
 
 # ==============
 # Check for zlib

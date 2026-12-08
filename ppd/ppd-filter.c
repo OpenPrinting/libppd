@@ -1471,6 +1471,7 @@ universal_can_output(const char *type)
 {
   return (strcasecmp(type, "application/vnd.cups-raster") == 0 ||
 	  strcasecmp(type, "application/vnd.cups-pdf") == 0 ||
+	  strcasecmp(type, "application/vnd.cups-pdf-ocr") == 0 ||
 	  strcasecmp(type, "application/vnd.cups-postscript") == 0 ||
 	  strcasecmp(type, "application/pdf") == 0 ||
 	  strcasecmp(type, "image/pwg-raster") == 0 ||

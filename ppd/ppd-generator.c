@@ -1150,15 +1150,18 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       }
       else
       {
+	char esc_buf[512];
+
 	ippAttributeString(attr, buf, sizeof(buf));
+	ppd_escape_string(esc_buf, sizeof(esc_buf), buf);
 	if (count > 1 || // quotes around multi-valued and string
 			 // attributes
 	    tag == IPP_TAG_STRING ||
 	    tag == IPP_TAG_TEXT ||
 	    tag == IPP_TAG_TEXTLANG)
-	  cupsFilePrintf(fp, "\"%s\"\n", buf);
+	  cupsFilePrintf(fp, "\"%s\"\n", esc_buf);
 	else
-	  cupsFilePrintf(fp, "%s\n", buf);
+	  cupsFilePrintf(fp, "%s\n", esc_buf);
       }
     }
     attr = ippGetNextAttribute(supported);

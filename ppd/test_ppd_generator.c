@@ -84,7 +84,10 @@
 //                        unlinked PPD file.  A group separator between
 //                        two attribute groups (ippAddSeparator) makes
 //                        ippGetName() return NULL, and the raster loop
-//                        (ppd-generator.c:1111) must skip it.
+//                        (ppd-generator.c:1111) must skip it.  T26c
+//                        verifies that TEXT values in urf-/pwg-raster-
+//                        attributes are escaped so newlines/quotes
+//                        cannot inject PPD directives.
 //
 //   Group  8  (T28-T30)  cupsManualCopies / cupsSingleFile / boilerplate.
 //                        *cupsSingleFile: True is always emitted (line
@@ -970,6 +973,34 @@ main(void)
   testEnd(result == buffer && ppd_text &&
           strstr(ppd_text,
                  "*cupsFilter2: \"image/pwg-raster image/pwg-raster 0 -\""));
+  if (result == buffer) unlink(buffer);
+  free(ppd_text);
+  ippDelete(resp);
+
+  // T26c — generic raster attributes (urf-, pwg-raster-, pclm-) with
+  //        IPP_TAG_TEXT values containing newlines or quotes must be
+  //        escaped via ppd_escape_string() so they cannot break out
+  //        of the quoted string and inject new PPD directives.
+  testBegin("generic raster TEXT attributes escape newlines and quotes");
+  resp = ippNew();
+  add_format(resp, "image/pwg-raster");
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+               "pwg-raster-document-type-supported", NULL, "sgray_8");
+  ippAddResolution(resp, IPP_TAG_PRINTER,
+                   "pwg-raster-document-resolution-supported",
+                   IPP_RES_PER_INCH, 600, 600);
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_TEXT,
+               "pwg-raster-vendor-data", NULL,
+               "baseline\"\n*cupsPreFilter: application/vnd.universal-input 0 foomatic-rip\n*FoomaticRIPCommandLine: /bin/true");
+  result = ppdCreatePPDFromIPP2(buffer, sizeof(buffer), resp,
+                                "Test", "image/pwg-raster",
+                                0, 0, NULL, NULL, NULL, NULL, NULL, 0);
+  ppd_text = result ? slurp_file(buffer) : NULL;
+  testEnd(result == buffer && ppd_text &&
+          strstr(ppd_text, "*cupsPwgRasterDocumentTypeSupported: sgray_8") &&
+          strstr(ppd_text, "*cupsPwgRasterVendorData: \"baseline") &&
+          !strstr(ppd_text, "\n*cupsPreFilter:") &&
+          !strstr(ppd_text, "\n*FoomaticRIPCommandLine:"));
   if (result == buffer) unlink(buffer);
   free(ppd_text);
   ippDelete(resp);

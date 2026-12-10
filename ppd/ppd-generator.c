@@ -868,22 +868,35 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
     {
       // Go through formats in pdl string (from DNS-SD record)
 
-      // Pick next format from attribute
-      if (attr) format = ippGetString(attr, i, NULL);
-      // Add format to list of supported PDLs, skip duplicates
-      if (!cupsArrayFind(pdl_list, (void *)format))
-	cupsArrayAdd(pdl_list, (void *)format);
+      char token[256];
+      const char *entry = NULL;
+
+      // Pick next format from attribute or DNS-SD pdl string
       if (attr)
-	// Next format in attribute
+      {
+	entry = ippGetString(attr, i, NULL);
 	i ++;
-      else {
-	// Find the next format in the string pdl, if there is none left,
-	// go to the terminating zero
-	while (!isspace(*format) && *format != ',' && *format != '\0')
-	  format ++;
-	while ((isspace(*format) || *format == ',') && *format != '\0')
-	  format ++;
       }
+      else
+      {
+	while (*format && (isspace((unsigned char)*format) || *format == ','))
+	  format ++;
+	if (!*format)
+	  break;
+	const char *start = format;
+	while (*format && !isspace((unsigned char)*format) && *format != ',')
+	  format ++;
+	size_t len = (size_t)(format - start);
+	if (len >= sizeof(token))
+	  len = sizeof(token) - 1;
+	memcpy(token, start, len);
+	token[len] = '\0';
+	entry = token;
+      }
+
+      // Add format to list of supported PDLs, skip duplicates
+      if (entry && !cupsArrayFind(pdl_list, (void *)entry))
+	cupsArrayAdd(pdl_list, (void *)entry);
     }
   }
 

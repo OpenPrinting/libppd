@@ -1022,6 +1022,27 @@ main(void)
                  "status=\"%s\" buffer=\"%s\"", status_msg, buffer);
   ippDelete(resp);
 
+  // T27b — DNS-SD pdl fallback splits comma/whitespace-separated formats
+  //        when document-format-supported is absent.
+  testBegin("DNS-SD pdl fallback splits comma-separated formats");
+  resp = ippNew();
+  buffer[0] = '\0';
+  status_msg[0] = '\0';
+  result = ppdCreatePPDFromIPP2(buffer, sizeof(buffer), resp,
+                                "Test Printer",
+                                "application/pdf,application/octet-stream",
+                                0, 0, NULL, NULL, NULL, NULL,
+                                status_msg, sizeof(status_msg));
+  ppd_text = result ? slurp_file(buffer) : NULL;
+  testEndMessage(result == buffer && ppd_text &&
+                 strstr(ppd_text,
+                        "*cupsFilter2: \"application/vnd.cups-pdf "
+                        "application/pdf 0 -\""),
+                 "result=%s status=\"%s\"", result ? "OK" : "NULL", status_msg);
+  if (result == buffer) unlink(buffer);
+  free(ppd_text);
+  ippDelete(resp);
+
 
   // =========================================================================
   // Group 8: ManualCopies / cupsSingleFile / boilerplate (T28-T30)

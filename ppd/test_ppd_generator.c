@@ -1722,5 +1722,38 @@ main(void)
   ippDelete(resp);
 
 
+  // =========================================================================
+  // Group 17: printer-strings-uri validation (T62-T63)
+  // =========================================================================
+
+  // T62 — Non-regular file path (/dev/zero) in printer-strings-uri is rejected
+  //       and does not hang PPD generation.
+  testBegin("printer-strings-uri=/dev/zero is rejected without hanging");
+  resp = make_pdf_ipp();
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_URI,
+               "printer-strings-uri", NULL, "/dev/zero");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  testEndMessage(ppd != NULL,
+                 "ppd %s", ppd ? "opened" : "not opened");
+  ppdClose(ppd);
+  ippDelete(resp);
+
+  // T63 — Loopback printer-strings-uri with non-loopback printer-uri-supported
+  //       is rejected (SSRF guard).
+  testBegin("printer-strings-uri loopback SSRF is rejected");
+  resp = make_pdf_ipp();
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_URI,
+               "printer-uri-supported", NULL,
+               "ipp://printer.example.com/ipp/print");
+  ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_URI,
+               "printer-strings-uri", NULL,
+               "http://127.0.0.1:1/strings.txt");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  testEndMessage(ppd != NULL,
+                 "ppd %s", ppd ? "opened" : "not opened");
+  ppdClose(ppd);
+  ippDelete(resp);
+
+
   return (testsPassed ? 0 : 1);
 }

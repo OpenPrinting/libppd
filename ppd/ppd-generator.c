@@ -33,6 +33,7 @@
 #include <errno.h>
 #include <string.h>
 #include <ctype.h>
+#include <sys/stat.h>
 
 
 //
@@ -173,6 +174,72 @@ ppdCreatePPDFromIPP(char         *buffer,          // I - Filename buffer
   return ppdCreatePPDFromIPP2(buffer, bufsize, supported, make_model, pdl,
 			      color, duplex, NULL, NULL, NULL, NULL,
 			      status_msg, status_msg_size);
+}
+
+static int
+ppd_is_loopback_host(const char *host)
+{
+  if (!host || !*host)
+    return (0);
+  return (strcasecmp(host, "localhost") == 0 ||
+	  strncmp(host, "127.", 4) == 0 ||
+	  strcmp(host, "::1") == 0 ||
+	  strcmp(host, "[::1]") == 0 ||
+	  strcmp(host, "0.0.0.0") == 0);
+}
+
+static int
+ppd_is_safe_strings_uri(const char *strings_uri,
+			ipp_t *supported)
+{
+  if (!strings_uri || !*strings_uri)
+    return (0);
+
+  if (strncasecmp(strings_uri, "http://", 7) == 0 ||
+      strncasecmp(strings_uri, "https://", 8) == 0)
+  {
+    char scheme[32], userpass[256], host[256], resource[1024];
+    int port = 0;
+
+    if (httpSeparateURI(HTTP_URI_CODING_ALL, strings_uri,
+			scheme, sizeof(scheme),
+			userpass, sizeof(userpass),
+			host, sizeof(host), &port,
+			resource, sizeof(resource)) < HTTP_URI_STATUS_OK ||
+	host[0] == '\0')
+      return (0);
+
+    if (ppd_is_loopback_host(host))
+    {
+      const char *printer_uri =
+	ippGetString(ippFindAttribute(supported, "printer-uri-supported",
+				      IPP_TAG_URI), 0, NULL);
+      if (!printer_uri)
+	return (0);
+
+      char p_scheme[32], p_userpass[256], p_host[256], p_resource[1024];
+      int p_port = 0;
+      if (httpSeparateURI(HTTP_URI_CODING_ALL, printer_uri,
+			  p_scheme, sizeof(p_scheme),
+			  p_userpass, sizeof(p_userpass),
+			  p_host, sizeof(p_host), &p_port,
+			  p_resource, sizeof(p_resource)) < HTTP_URI_STATUS_OK ||
+	  !ppd_is_loopback_host(p_host))
+	return (0);
+    }
+
+    return (1);
+  }
+
+  if (strstr(strings_uri, "://") != NULL)
+    return (0);
+
+  struct stat st;
+  if (stat(strings_uri, &st) != 0 ||
+      (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)))
+    return (0);
+
+  return (1);
 }
 
 //
@@ -599,9 +666,13 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
   if ((attr = ippFindAttribute(supported, "printer-strings-uri",
 			       IPP_TAG_URI)) != NULL && ippValidateAttribute(attr))
   {
-    printer_opt_strings_catalog = cfCatalogOptionArrayNew();
-    cfCatalogLoad(ippGetString(attr, 0, NULL), NULL,
-		  printer_opt_strings_catalog);
+    const char *strings_uri = ippGetString(attr, 0, NULL);
+    if (ppd_is_safe_strings_uri(strings_uri, supported))
+    {
+      printer_opt_strings_catalog = cfCatalogOptionArrayNew();
+      cfCatalogLoad(strings_uri, NULL,
+		    printer_opt_strings_catalog);
+    }
     if (cupsArrayGetCount(printer_opt_strings_catalog) > 0)
     {
       http_t		*http = NULL;	// Connection to printer

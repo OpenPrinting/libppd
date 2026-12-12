@@ -100,6 +100,110 @@ char ppdgenerator_msg[1024];
 
 
 //
+// Choice names of the StapleLocation, PunchMedia, and FoldType options for
+// the finishings enum values, cups-browsed uses them to match the options of
+// cluster member printers
+//
+
+const ppd_finishings_keyword_t ppdFinishingsKeywords[] =
+{
+  // Generic
+  { IPP_FINISHINGS_STAPLE,                    "SingleAuto" },
+  { IPP_FINISHINGS_PUNCH,                     "SingleAuto" },
+  { IPP_FINISHINGS_BIND,                      "BindAuto" },
+  { IPP_FINISHINGS_SADDLE_STITCH,             "SaddleStitch" },
+  { IPP_FINISHINGS_EDGE_STITCH,               "EdgeStitchAuto" },
+  { IPP_FINISHINGS_FOLD,                      "Auto" },
+  // Staple and edge stitch
+  { IPP_FINISHINGS_STAPLE_TOP_LEFT,           "SinglePortrait" },
+  { IPP_FINISHINGS_STAPLE_BOTTOM_LEFT,        "SingleRevLandscape" },
+  { IPP_FINISHINGS_STAPLE_TOP_RIGHT,          "SingleLandscape" },
+  { IPP_FINISHINGS_STAPLE_BOTTOM_RIGHT,       "SingleRevPortrait" },
+  { IPP_FINISHINGS_EDGE_STITCH_LEFT,          "EdgeStitchPortrait" },
+  { IPP_FINISHINGS_EDGE_STITCH_TOP,           "EdgeStitchLandscape" },
+  { IPP_FINISHINGS_EDGE_STITCH_RIGHT,         "EdgeStitchRevPortrait" },
+  { IPP_FINISHINGS_EDGE_STITCH_BOTTOM,        "EdgeStitchRevLandscape" },
+  { IPP_FINISHINGS_STAPLE_DUAL_LEFT,          "DualPortrait" },
+  { IPP_FINISHINGS_STAPLE_DUAL_TOP,           "DualLandscape" },
+  { IPP_FINISHINGS_STAPLE_DUAL_RIGHT,         "DualRevPortrait" },
+  { IPP_FINISHINGS_STAPLE_DUAL_BOTTOM,        "DualRevLandscape" },
+  { IPP_FINISHINGS_STAPLE_TRIPLE_LEFT,        "TriplePortrait" },
+  { IPP_FINISHINGS_STAPLE_TRIPLE_TOP,         "TripleLandscape" },
+  { IPP_FINISHINGS_STAPLE_TRIPLE_RIGHT,       "TripleRevPortrait" },
+  { IPP_FINISHINGS_STAPLE_TRIPLE_BOTTOM,      "TripleRevLandscape" },
+  // Bind
+  { IPP_FINISHINGS_BIND_LEFT,                 "BindPortrait" },
+  { IPP_FINISHINGS_BIND_TOP,                  "BindLandscape" },
+  { IPP_FINISHINGS_BIND_RIGHT,                "BindRevPortrait" },
+  { IPP_FINISHINGS_BIND_BOTTOM,               "BindRevLandscape" },
+  // Punch
+  { IPP_FINISHINGS_PUNCH_TOP_LEFT,            "SinglePortrait" },
+  { IPP_FINISHINGS_PUNCH_BOTTOM_LEFT,         "SingleRevLandscape" },
+  { IPP_FINISHINGS_PUNCH_TOP_RIGHT,           "SingleLandscape" },
+  { IPP_FINISHINGS_PUNCH_BOTTOM_RIGHT,        "SingleRevPortrait" },
+  { IPP_FINISHINGS_PUNCH_DUAL_LEFT,           "DualPortrait" },
+  { IPP_FINISHINGS_PUNCH_DUAL_TOP,            "DualLandscape" },
+  { IPP_FINISHINGS_PUNCH_DUAL_RIGHT,          "DualRevPortrait" },
+  { IPP_FINISHINGS_PUNCH_DUAL_BOTTOM,         "DualRevLandscape" },
+  { IPP_FINISHINGS_PUNCH_TRIPLE_LEFT,         "TriplePortrait" },
+  { IPP_FINISHINGS_PUNCH_TRIPLE_TOP,          "TripleLandscape" },
+  { IPP_FINISHINGS_PUNCH_TRIPLE_RIGHT,        "TripleRevPortrait" },
+  { IPP_FINISHINGS_PUNCH_TRIPLE_BOTTOM,       "TripleRevLandscape" },
+  { IPP_FINISHINGS_PUNCH_QUAD_LEFT,           "QuadPortrait" },
+  { IPP_FINISHINGS_PUNCH_QUAD_TOP,            "QuadLandscape" },
+  { IPP_FINISHINGS_PUNCH_QUAD_RIGHT,          "QuadRevPortrait" },
+  { IPP_FINISHINGS_PUNCH_QUAD_BOTTOM,         "QuadRevLandscape" },
+  { IPP_FINISHINGS_PUNCH_MULTIPLE_LEFT,       "MultiplePortrait" },
+  { IPP_FINISHINGS_PUNCH_MULTIPLE_TOP,        "MultipleLandscape" },
+  { IPP_FINISHINGS_PUNCH_MULTIPLE_RIGHT,      "MultipleRevPortrait" },
+  { IPP_FINISHINGS_PUNCH_MULTIPLE_BOTTOM,     "MultipleRevLandscape" },
+  // Punch (CUPS vendor values)
+  { IPP_FINISHINGS_CUPS_PUNCH_TOP_LEFT,       "SinglePortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_BOTTOM_LEFT,    "SingleRevLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_TOP_RIGHT,      "SingleLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_BOTTOM_RIGHT,   "SingleRevPortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_DUAL_LEFT,      "DualPortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_DUAL_TOP,       "DualLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_DUAL_RIGHT,     "DualRevPortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_DUAL_BOTTOM,    "DualRevLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_TRIPLE_LEFT,    "TriplePortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_TRIPLE_TOP,     "TripleLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_TRIPLE_RIGHT,   "TripleRevPortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_TRIPLE_BOTTOM,  "TripleRevLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_QUAD_LEFT,      "QuadPortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_QUAD_TOP,       "QuadLandscape" },
+  { IPP_FINISHINGS_CUPS_PUNCH_QUAD_RIGHT,     "QuadRevPortrait" },
+  { IPP_FINISHINGS_CUPS_PUNCH_QUAD_BOTTOM,    "QuadRevLandscape" },
+  // Fold
+  { IPP_FINISHINGS_FOLD_ACCORDION,            "Accordion" },
+  { IPP_FINISHINGS_FOLD_DOUBLE_GATE,          "DoubleGate" },
+  { IPP_FINISHINGS_FOLD_GATE,                 "Gate" },
+  { IPP_FINISHINGS_FOLD_HALF,                 "Half" },
+  { IPP_FINISHINGS_FOLD_HALF_Z,               "HalfZ" },
+  { IPP_FINISHINGS_FOLD_LEFT_GATE,            "LeftGate" },
+  { IPP_FINISHINGS_FOLD_LETTER,               "Letter" },
+  { IPP_FINISHINGS_FOLD_PARALLEL,             "Parallel" },
+  { IPP_FINISHINGS_FOLD_POSTER,               "XFold" },
+  { IPP_FINISHINGS_FOLD_RIGHT_GATE,           "RightGate" },
+  { IPP_FINISHINGS_FOLD_Z,                    "ZFold" },
+  { IPP_FINISHINGS_FOLD_ENGINEERING_Z,        "EngineeringZ" },
+  // Fold (CUPS vendor values)
+  { IPP_FINISHINGS_CUPS_FOLD_ACCORDION,       "Accordion" },
+  { IPP_FINISHINGS_CUPS_FOLD_DOUBLE_GATE,     "DoubleGate" },
+  { IPP_FINISHINGS_CUPS_FOLD_GATE,            "Gate" },
+  { IPP_FINISHINGS_CUPS_FOLD_HALF,            "Half" },
+  { IPP_FINISHINGS_CUPS_FOLD_HALF_Z,          "HalfZ" },
+  { IPP_FINISHINGS_CUPS_FOLD_LEFT_GATE,       "LeftGate" },
+  { IPP_FINISHINGS_CUPS_FOLD_LETTER,          "Letter" },
+  { IPP_FINISHINGS_CUPS_FOLD_PARALLEL,        "Parallel" },
+  { IPP_FINISHINGS_CUPS_FOLD_POSTER,          "XFold" },
+  { IPP_FINISHINGS_CUPS_FOLD_RIGHT_GATE,      "RightGate" },
+  { IPP_FINISHINGS_CUPS_FOLD_Z,               "ZFold" },
+  { 0,                                        NULL }
+};
+
+
+//
 // Human-readable strings in the PPDs generated by the PPD generator for
 // using driverless IPP printers with CUPS
 //
@@ -141,6 +245,25 @@ char ppdgenerator_msg[1024];
 // https://lists.linuxfoundation.org/pipermail/printing-architecture/2021/003992.html
 // https://lists.linuxfoundation.org/pipermail/printing-architecture/2021/003995.html
 //
+
+
+//
+// 'ppdFinishingsPPDKeyword()' - Get the PPD choice name for a finishings
+//                               enum value
+//
+
+const char *				// O - PPD choice name or NULL
+ppdFinishingsPPDKeyword(int value)	// I - finishings enum value
+{
+  const ppd_finishings_keyword_t *k;	// Current table entry
+
+
+  for (k = ppdFinishingsKeywords; k->ppd_keyword; k ++)
+    if (k->value == value)
+      return (k->ppd_keyword);
+
+  return (NULL);
+}
 
 
 //
@@ -2056,23 +2179,6 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
     int			value;		// Enum value
     const char		*ppd_keyword;	// PPD keyword for enum
     cups_array_t	*names;		// Names we've added
-    static const char * const base_keywords[] =
-    {					// Base STD 92 keywords
-      NULL,				// none
-      "SingleAuto",			// staple
-      "SingleAuto",			// punch
-      NULL,				// cover
-      "BindAuto",			// bind
-      "SaddleStitch",			// saddle-stitch
-      "EdgeStitchAuto",			// edge-stitch
-      "Auto",				// fold
-      NULL,				// trim
-      NULL,				// bale
-      NULL,				// booklet-maker
-      NULL,				// jog-offset
-      NULL,				// coat
-      NULL				// laminate
-    };
 
     count = ippGetCount(attr);
     names = cupsArrayNew((cups_array_cb_t)strcmp, NULL, NULL, 0,
@@ -2097,33 +2203,6 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
     if (i < count)
     {
-      static const char * const staple_keywords[] =
-      {					// StapleLocation keywords
-	"SinglePortrait",
-	"SingleRevLandscape",
-	"SingleLandscape",
-	"SingleRevPortrait",
-	"EdgeStitchPortrait",
-	"EdgeStitchLandscape",
-	"EdgeStitchRevPortrait",
-	"EdgeStitchRevLandscape",
-	"DualPortrait",
-	"DualLandscape",
-	"DualRevPortrait",
-	"DualRevLandscape",
-	"TriplePortrait",
-	"TripleLandscape",
-	"TripleRevPortrait",
-	"TripleRevLandscape"
-      };
-      static const char * const bind_keywords[] =
-      {					// StapleLocation binding keywords
-	"BindPortrait",
-	"BindLandscape",
-	"BindRevPortrait",
-	"BindRevLandscape"
-      };
-
       cupsArrayAdd(fin_options, "*StapleLocation");
 
       human_readable = cfCatalogLookUpChoice("staple", "finishing-template",
@@ -2155,18 +2234,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
         cupsArrayAdd(names, (char *)keyword);
 
-        if (value >= IPP_FINISHINGS_NONE && value <= IPP_FINISHINGS_LAMINATE)
-          ppd_keyword = base_keywords[value - IPP_FINISHINGS_NONE];
-        else if (value >= IPP_FINISHINGS_STAPLE_TOP_LEFT &&
-		 value <= IPP_FINISHINGS_STAPLE_TRIPLE_BOTTOM)
-          ppd_keyword = staple_keywords[value - IPP_FINISHINGS_STAPLE_TOP_LEFT];
-        else if (value >= IPP_FINISHINGS_BIND_LEFT &&
-		 value <= IPP_FINISHINGS_BIND_BOTTOM)
-          ppd_keyword = bind_keywords[value - IPP_FINISHINGS_BIND_LEFT];
-        else
-          ppd_keyword = NULL;
-
-        if (!ppd_keyword)
+        if ((ppd_keyword = ppdFinishingsPPDKeyword(value)) == NULL)
           continue;
 
 	snprintf(buf, sizeof(buf), "%d", value);
@@ -2199,22 +2267,6 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
     if (i < count)
     {
-      static const char * const fold_keywords[] =
-      {					// FoldType keywords
-	"Accordion",
-	"DoubleGate",
-	"Gate",
-	"Half",
-	"HalfZ",
-	"LeftGate",
-	"Letter",
-	"Parallel",
-	"XFold",
-	"RightGate",
-	"ZFold",
-	"EngineeringZ"
-      };
-
       cupsArrayAdd(fin_options, "*FoldType");
 
       human_readable = cfCatalogLookUpChoice("fold", "finishing-template",
@@ -2245,19 +2297,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
         cupsArrayAdd(names, (char *)keyword);
 
-        if (value >= IPP_FINISHINGS_NONE && value <= IPP_FINISHINGS_LAMINATE)
-          ppd_keyword = base_keywords[value - IPP_FINISHINGS_NONE];
-        else if (value >= IPP_FINISHINGS_FOLD_ACCORDION &&
-		 value <= IPP_FINISHINGS_FOLD_ENGINEERING_Z)
-          ppd_keyword = fold_keywords[value - IPP_FINISHINGS_FOLD_ACCORDION];
-        else if (value >= IPP_FINISHINGS_CUPS_FOLD_ACCORDION &&
-		 value <= IPP_FINISHINGS_CUPS_FOLD_Z)
-          ppd_keyword = fold_keywords[value -
-				      IPP_FINISHINGS_CUPS_FOLD_ACCORDION];
-        else
-          ppd_keyword = NULL;
-
-        if (!ppd_keyword)
+        if ((ppd_keyword = ppdFinishingsPPDKeyword(value)) == NULL)
           continue;
 
 	snprintf(buf, sizeof(buf), "%d", value);
@@ -2289,30 +2329,6 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
     if (i < count)
     {
-      static const char * const punch_keywords[] =
-      {					// PunchMedia keywords
-	"SinglePortrait",
-	"SingleRevLandscape",
-	"SingleLandscape",
-	"SingleRevPortrait",
-	"DualPortrait",
-	"DualLandscape",
-	"DualRevPortrait",
-	"DualRevLandscape",
-	"TriplePortrait",
-	"TripleLandscape",
-	"TripleRevPortrait",
-	"TripleRevLandscape",
-	"QuadPortrait",
-	"QuadLandscape",
-	"QuadRevPortrait",
-	"QuadRevLandscape",
-	"MultiplePortrait",
-	"MultipleLandscape",
-	"MultipleRevPortrait",
-	"MultipleRevLandscape"
-      };
-
       cupsArrayAdd(fin_options, "*PunchMedia");
 
       human_readable = cfCatalogLookUpChoice("punch", "finishing-template",
@@ -2343,19 +2359,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
         cupsArrayAdd(names, (char *)keyword);
 
-        if (value >= IPP_FINISHINGS_NONE && value <= IPP_FINISHINGS_LAMINATE)
-          ppd_keyword = base_keywords[value - IPP_FINISHINGS_NONE];
-        else if (value >= IPP_FINISHINGS_PUNCH_TOP_LEFT &&
-		 value <= IPP_FINISHINGS_PUNCH_MULTIPLE_BOTTOM)
-          ppd_keyword = punch_keywords[value - IPP_FINISHINGS_PUNCH_TOP_LEFT];
-        else if (value >= IPP_FINISHINGS_CUPS_PUNCH_TOP_LEFT &&
-		 value <= IPP_FINISHINGS_CUPS_PUNCH_QUAD_BOTTOM)
-          ppd_keyword = punch_keywords[value -
-				       IPP_FINISHINGS_CUPS_PUNCH_TOP_LEFT];
-        else
-          ppd_keyword = NULL;
-
-        if (!ppd_keyword)
+        if ((ppd_keyword = ppdFinishingsPPDKeyword(value)) == NULL)
           continue;
 
 	snprintf(buf, sizeof(buf), "%d", value);

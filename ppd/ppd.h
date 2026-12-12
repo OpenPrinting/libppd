@@ -421,6 +421,12 @@ typedef struct ppd_pwg_finishings_s    // **** PWG finishings mapping data ****
   cups_option_t		*options;	// Options to apply
 } ppd_pwg_finishings_t;
 
+typedef struct ppd_finishings_keyword_s	// **** IPP finishings to PPD choice ****
+{
+  int			value;		// finishings enum value
+  const char		*ppd_keyword;	// Choice name in the PPD file
+} ppd_finishings_keyword_t;
+
 struct ppd_cache_s		  // **** PPD cache and PWG conversion data ****
 {
   int		num_bins;		// Number of output bins
@@ -879,6 +885,12 @@ char            *ppdCreatePPDFromIPP2(char *buffer, size_t bufsize,
 				      char* default_pagesize,
 				      const char *default_cluster_color,
 				      char *status_msg, size_t status_msg_size);
+
+// **** New in libppd 2.2.0: Choice names which ppdCreatePPDFromIPP2() uses
+//      for the finishings enum values in the StapleLocation, PunchMedia, and
+//      FoldType options, table ends with { 0, NULL } ****
+extern const ppd_finishings_keyword_t ppdFinishingsKeywords[];
+extern const char	*ppdFinishingsPPDKeyword(int value);
 
 // **** New in libppd 2.0.0: Functions to load color profile data from
 //      PPD files, from driver.h ****

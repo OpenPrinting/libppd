@@ -6,7 +6,7 @@
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
 //
-// Tests covered (53 assertions across 14 groups):
+// Tests covered (58 assertions across 15 groups):
 //
 //   Group  1  (T01-T08)  NULL / argument guards.  ppdFilterLoadPPDFile
 //                        rejects NULL / empty / non-existent paths with
@@ -1453,6 +1453,81 @@ main(void)
 
     unlink(sh_path);
     unlink(out_path);
+  }
+
+
+  // =========================================================================
+  // Group 15: ppdFilterUniversal after another filter (T54-T58)
+  // =========================================================================
+
+  // content_type is the format of the original job file.  If the data comes
+  // through a pipe, another filter can have converted it, so the actual data
+  // counts.  PDF output of PDF data needs no conversion, so no external tools
+  // get called.
+  //
+  // T54: Unknown job file format, data is PDF: PDF gets through.
+  // T55: Job file format we could read ourselves, data is PDF: same.
+  // T56: Job file format only has "pdf" in its name, data is PDF: same.
+  // T57: Unknown job file format and unknown data: error, no output.
+  // T58: Job file format matches the data: PDF gets through as before.
+  {
+    static const struct
+    {
+      const char *name;                  // Test name
+      const char *type;                  // Format of the job file
+      const char *text;                  // Data from the filter before us
+      bool       ok;                     // Should the data get through?
+    } cases[] =
+    {
+      { "PDF from custom/data", "custom/data", "%PDF-1.4\n%%EOF\n", true },
+      { "PDF from text/html", "text/html", "%PDF-1.4\n%%EOF\n", true },
+      { "PDF from application/x-pdf-foo", "application/x-pdf-foo",
+        "%PDF-1.4\n%%EOF\n", true },
+      { "unknown data", "custom/data", "\001\002\003\004", false },
+      { "PDF job file", "application/pdf", "%PDF-1.4\n%%EOF\n", true },
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i ++)
+    {
+      char out_path[] = "/tmp/test_ppd_filter_out_XXXXXX";
+      int ofd = mkstemp(out_path);
+      int pfds[2] = { -1, -1 };
+      size_t len = strlen(cases[i].text);
+      char out_buf[256];
+      ssize_t out_len = -1;
+
+      testBegin("ppdFilterUniversal through a pipe: %s", cases[i].name);
+      memset(out_buf, 0, sizeof(out_buf));
+      if (ofd >= 0 && pipe(pfds) == 0 &&
+          write(pfds[1], cases[i].text, len) == (ssize_t)len)
+      {
+        close(pfds[1]);
+        init_filter_data(&data);
+        memset(&uni_params, 0, sizeof(uni_params));
+        data.content_type = (char *)cases[i].type;
+        data.final_content_type = (char *)"application/pdf";
+        rc = ppdFilterUniversal(pfds[0], ofd, 0, &data, &uni_params);
+
+        if ((ofd = open(out_path, O_RDONLY)) >= 0)
+        {
+          out_len = read(ofd, out_buf, sizeof(out_buf) - 1);
+          close(ofd);
+        }
+
+        testEndMessage((cases[i].ok ?
+                        rc == 0 && out_len == (ssize_t)len &&
+                        !memcmp(out_buf, cases[i].text, len) :
+                        rc != 0 && out_len == 0) &&
+                       !strcmp(data.content_type, cases[i].type),
+                       "rc=%d out_len=%d content_type=\"%s\"", rc,
+                       (int)out_len, data.content_type);
+        free_filter_data(&data);
+      }
+      else
+        testEndMessage(false, "setup failed");
+
+      unlink(out_path);
+    }
   }
 
 

@@ -1463,6 +1463,104 @@ ppdFilterPDFToPDF(int inputfd,         // I - File descriptor input stream
 
 
 //
+// 'universal_can_input()' - Can ppdFilterUniversal() read this format?
+//
+
+static int				// O - 1 if it can be read, 0 otherwise
+universal_can_input(const char *type)	// I - MIME type
+{
+  return (strncasecmp(type, "image/", 6) == 0 ||
+	  strncasecmp(type, "text/", 5) == 0 ||
+	  strncasecmp(type, "application/x", 13) == 0 ||
+	  strcasecmp(type, "application/postscript") == 0 ||
+	  strcasecmp(type, "application/vnd.cups-postscript") == 0 ||
+	  strcasecmp(type, "application/vnd.adobe-reader-postscript") == 0 ||
+	  strcasestr(type, "pdf") != NULL);
+}
+
+
+//
+// 'universal_detect_input()' - Find out the actual format of the input data.
+//
+// CUPS sets CONTENT_TYPE to the format of the original job file, also if
+// another filter (from a .convs file) has already converted the file. So
+// look at the first bytes, for the formats which CUPS passes on to us (see
+// cupsfilters-universal.convs), based on the rules in the .types files.
+//
+// Returns "type" if it fits the data or if we do not recognize the data.
+//
+
+static char *				// O - MIME type of the data
+universal_detect_input(int  fd,		// I - Input file, must be seekable
+		       int  after_filter,
+					// I - Can a filter have run before us?
+		       char *type)	// I - MIME type according to CUPS
+{
+  unsigned char buf[4097];		// Start of the data
+  ssize_t       bytes;			// Number of bytes read
+  ssize_t       i;			// Looping var
+  off_t         pos;			// Current position in the file
+  const char    *start;			// Start of the data as string
+
+
+  // Directly from the job file, the type is correct if we can read it
+  if (!after_filter && universal_can_input(type))
+    return (type);
+
+  if ((pos = lseek(fd, 0, SEEK_CUR)) < 0 ||
+      (bytes = pread(fd, buf, sizeof(buf) - 1, pos)) <= 0)
+    return (type);
+  buf[bytes] = '\0';
+  start = (const char *)buf;
+
+  if (strncmp(start + strspn(start, "\r\n"), "%PDF", 4) == 0)
+    return (strcasecmp(type, "application/vnd.cups-pdf") == 0 ?
+	    type : "application/pdf");
+
+  if (strncmp(start, "%!", 2) == 0 || strncmp(start, "\004%!", 3) == 0 ||
+      (strncmp(start, "\033%-12345X", 9) == 0 &&
+       (strcasestr(start, "LANGUAGE=POSTSCRIPT") ||
+	strcasestr(start, "LANGUAGE = POSTSCRIPT"))))
+    return (strcasecmp(type, "application/vnd.cups-postscript") == 0 ||
+	    strcasecmp(type, "application/vnd.adobe-reader-postscript") == 0 ?
+	    type : "application/postscript");
+
+  if (strncmp(start, "#PDF-BANNER", 11) == 0)
+    return ("application/vnd.cups-pdf-banner");
+
+  if (bytes >= 8 && memcmp(buf, "UNIRAST", 8) == 0)
+    return ("image/urf");
+
+  if (bytes >= 14 && memcmp(buf, "RaS2PwgRaster", 14) == 0)
+    return ("image/pwg-raster");
+
+  if (bytes >= 4)
+  {
+    if (memcmp(buf, "\377\330\377", 3) == 0)
+      return ("image/jpeg");
+    if (memcmp(buf, "\211PNG", 4) == 0)
+      return ("image/png");
+    if (memcmp(buf, "MM\000*", 4) == 0 || memcmp(buf, "II*\000", 4) == 0)
+      return ("image/tiff");
+    if (memcmp(buf, "\377\012", 2) == 0 ||
+	(bytes >= 12 && memcmp(buf, "\0\0\0\014JXL \r\n\207\n", 12) == 0))
+      return ("image/jxl");
+  }
+
+  // Plain text has no signature, so only check for it if a filter must
+  // have run before us
+  if (!after_filter || universal_can_input(type))
+    return (type);
+
+  for (i = 0; i < bytes; i ++)
+    if (buf[i] < 8 || (buf[i] > 13 && buf[i] < 32) || buf[i] == 127)
+      return (type);
+
+  return ("text/plain");
+}
+
+
+//
 // 'universal_can_output()' - Can ppdFilterUniversal() produce this format?
 //
 
@@ -1498,8 +1596,16 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
     (ppd_filter_data_ext_t *)cfFilterDataGetExt(data,
 						PPD_FILTER_DATA_EXT);
   char *input;
+  char *content_type = data->content_type; // Format according to CUPS
   char *final_output;
   char output[256];
+  char buffer[8192];                    // Copy buffer
+  char *ptr;                            // Pointer into copy buffer
+  char tempfile[1024];                  // Name of temporary file
+  int after_filter;                     // Can a filter have run before us?
+  int fd;                               // Temporary file
+  ssize_t bytes;                        // Bytes left to write
+  ssize_t written;                      // Bytes written
   cf_filter_universal_parameter_t universal_parameters;
   ppd_file_t *ppd = NULL;
   ppd_cache_t *cache;
@@ -1542,6 +1648,74 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
 		   "ppdFilterUniversal: No output data format supplied.");
       return (1);
     }
+  }
+
+  // CUPS gives the job file only to the first filter, all others get the
+  // data through a pipe. Copy it into a temporary file, to be able to check
+  // its format.
+  after_filter = !inputseekable;
+  if (after_filter)
+  {
+    if ((fd = cupsCreateTempFd(NULL, NULL, tempfile, sizeof(tempfile))) < 0)
+    {
+      if (log) log(ld, CF_LOGLEVEL_ERROR,
+		   "ppdFilterUniversal: Unable to create temporary file: %s",
+		   strerror(errno));
+      return (1);
+    }
+    unlink(tempfile);
+
+    while ((bytes = read(inputfd, buffer, sizeof(buffer))) != 0)
+    {
+      if (data->iscanceledfunc && data->iscanceledfunc(data->iscanceleddata))
+      {
+	if (log) log(ld, CF_LOGLEVEL_DEBUG,
+		     "ppdFilterUniversal: Job canceled");
+	close(fd);
+	return (1);
+      }
+
+      if (bytes < 0 && errno == EINTR)
+	continue;
+
+      for (ptr = buffer; bytes > 0; ptr += written, bytes -= written)
+	if ((written = write(fd, ptr, (size_t)bytes)) < 0)
+	{
+	  if (errno != EINTR)
+	    break;
+	  written = 0;
+	}
+
+      if (bytes != 0)
+      {
+	if (log) log(ld, CF_LOGLEVEL_ERROR,
+		     "ppdFilterUniversal: Unable to copy input data: %s",
+		     strerror(errno));
+	close(fd);
+	return (1);
+      }
+    }
+
+    lseek(fd, 0, SEEK_SET);
+    if (dup2(fd, inputfd) < 0)
+    {
+      if (log) log(ld, CF_LOGLEVEL_ERROR,
+		   "ppdFilterUniversal: Unable to use temporary file: %s",
+		   strerror(errno));
+      close(fd);
+      return (1);
+    }
+    close(fd);
+    inputseekable = 1;
+  }
+
+  input = universal_detect_input(inputfd, after_filter, content_type);
+  if (strcasecmp(input, content_type))
+  {
+    if (log) log(ld, CF_LOGLEVEL_DEBUG,
+		 "ppdFilterUniversal: Job file is %s, but input data is %s",
+		 content_type, input);
+    data->content_type = input;
   }
 
   if (filter_data_ext)
@@ -1723,10 +1897,14 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
     // libppd's ppdFilterPDFToPDF() filter function which adds PPD's JCL/PJL
     if (!strncmp(input, "image/", 6) &&
 	strcmp(input + 6, "urf") && strcmp(input + 6, "pwg-raster"))
+    {
       // Input is an image file: call only ppdFilterImageToPDF() as
       // cfFilterImageToPDF() + ppdFilterPDFToPDF() would apply the margins
       // twice
-      return ppdFilterImageToPDF(inputfd, outputfd, inputseekable, data, NULL);
+      ret = ppdFilterImageToPDF(inputfd, outputfd, inputseekable, data, NULL);
+      data->content_type = content_type;
+      return (ret);
+    }
     else
     {
       // Any other input format: Replace the cfFilterPDFToPDF() call by
@@ -1759,6 +1937,8 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
   else
     ret = cfFilterUniversal(inputfd, outputfd, inputseekable, data,
 			    &universal_parameters);
+
+  data->content_type = content_type;
 
   return (ret);
 }

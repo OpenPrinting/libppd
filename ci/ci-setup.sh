@@ -229,6 +229,12 @@ cmd_build() {
 		make check V=1 VERBOSE=1 \
 			|| { test -f test-suite.log && cat test-suite.log; exit 1; }
 	fi
+
+	# The source builds contain the pdftopdf marker fix (libcupsfilters #340).
+	# Distro libcupsfilters packages are tested by the regular suite.
+	case "${CUPS_KIND:-}" in
+		source-*) make check-postscript-nup ;;
+	esac
 }
 
 case "${1:-}" in

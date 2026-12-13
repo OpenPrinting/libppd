@@ -64,24 +64,39 @@ AM_GNU_GETTEXT([external])
 # ====
 # CUPS
 # ====
+# The CUPS directories are taken from the .pc file (cups.pc of CUPS 2.4.x
+# and newer exports cups_datadir, cups_serverbin and cups_serverroot,
+# cups3.pc only cups_serverroot), anything missing is derived from the
+# prefix.  They are run-time paths, so PKG_CONFIG_SYSROOT_DIR is cleared, as
+# pkgconf would prefix them with the sysroot when cross-compiling.
+# --with-cups-config=PATH skips pkg-config and uses cups-config.
+AC_ARG_WITH([cups-config],
+	[AS_HELP_STRING([--with-cups-config=path], [Specify path to cups-config executable.])],
+	[with_cups_config="$withval"],
+	[with_cups_config=system])
 AC_MSG_CHECKING([for CUPS library v3.0 or higher])
-AS_IF([$PKGCONFIG --exists cups3], [
+AS_IF([test "x$with_cups_config" = xsystem && $PKGCONFIG --exists cups3], [
     CUPS_VERSION="$($PKGCONFIG --modversion cups3)"
     AC_MSG_RESULT([yes, v$CUPS_VERSION])
     CUPS_CFLAGS="$($PKGCONFIG --cflags cups3)"
     CUPS_LIBS="$LIBS $($PKGCONFIG --libs cups3)"
     AC_SUBST(CUPS_CFLAGS)
     AC_SUBST(CUPS_LIBS)
-    CUPS_DATADIR="$($PKGCONFIG --variable=prefix cups3)/share/cups"
+    cups_prefix="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=prefix cups3)"
+    CUPS_DATADIR="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=cups_datadir cups3)"
+    AS_IF([test -z "$CUPS_DATADIR"], [
+	CUPS_DATADIR="$cups_prefix/share/cups"
+    ])
     AC_DEFINE_UNQUOTED(CUPS_DATADIR, "$CUPS_DATADIR", [CUPS datadir])
     AC_SUBST(CUPS_DATADIR)
-    AS_IF([test x$host_os_name = xdarwin], [
-	CUPS_SERVERROOT="/private/etc/cups"
-    ], [
-	AS_IF([test "x$($PKGCONFIG --variable=prefix cups3)" = x/usr], [
+    CUPS_SERVERROOT="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=cups_serverroot cups3)"
+    AS_IF([test -z "$CUPS_SERVERROOT"], [
+	AS_IF([test x$host_os_name = xdarwin], [
+	    CUPS_SERVERROOT="/private/etc/cups"
+	], [test "x$cups_prefix" = x/usr], [
 	    CUPS_SERVERROOT="/etc/cups"
 	], [
-	    CUPS_SERVERROOT="$($PKGCONFIG --variable=prefix cups3)/etc/cups"
+	    CUPS_SERVERROOT="$cups_prefix/etc/cups"
 	])
     ])
     AC_DEFINE_UNQUOTED(CUPS_SERVERROOT, "$CUPS_SERVERROOT", [CUPS serverroot])
@@ -90,14 +105,16 @@ AS_IF([$PKGCONFIG --exists cups3], [
     AC_DEFINE_UNQUOTED(CUPS_FONTPATH, "$CUPS_FONTPATH",
 		       [Path to CUPS fonts dir])
     AC_SUBST(CUPS_FONTPATH)
-    CUPS_SERVERBIN="$($PKGCONFIG --variable=prefix cups3)/lib/cups"
+    CUPS_SERVERBIN="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=cups_serverbin cups3)"
+    AS_IF([test -z "$CUPS_SERVERBIN"], [
+	CUPS_SERVERBIN="$cups_prefix/lib/cups"
+    ])
     AC_DEFINE_UNQUOTED(CUPS_SERVERBIN, "$CUPS_SERVERBIN",
 		       [Path to CUPS binaries dir])
     AC_SUBST(CUPS_SERVERBIN)
-], [$PKGCONFIG --exists cups], [
+], [test "x$with_cups_config" = xsystem && $PKGCONFIG --exists cups], [
     # CUPS 2.5 ships cups.pc but has dropped cups-config.  It uses the
-    # libcups2 API names, so select the libcups2 compatibility path and
-    # derive the install locations from the pkg-config prefix.
+    # libcups2 API names, so select the libcups2 compatibility path.
     AC_MSG_RESULT(no)
     AC_MSG_CHECKING([for CUPS library v2.5 via pkg-config])
     CUPS_VERSION="$($PKGCONFIG --modversion cups)"
@@ -107,16 +124,21 @@ AS_IF([$PKGCONFIG --exists cups3], [
     CUPS_LIBS="$LIBS $($PKGCONFIG --libs cups)"
     AC_SUBST(CUPS_CFLAGS)
     AC_SUBST(CUPS_LIBS)
-    CUPS_DATADIR="$($PKGCONFIG --variable=prefix cups)/share/cups"
+    cups_prefix="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=prefix cups)"
+    CUPS_DATADIR="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=cups_datadir cups)"
+    AS_IF([test -z "$CUPS_DATADIR"], [
+	CUPS_DATADIR="$cups_prefix/share/cups"
+    ])
     AC_DEFINE_UNQUOTED(CUPS_DATADIR, "$CUPS_DATADIR", [CUPS datadir])
     AC_SUBST(CUPS_DATADIR)
-    AS_IF([test x$host_os_name = xdarwin], [
-	CUPS_SERVERROOT="/private/etc/cups"
-    ], [
-	AS_IF([test "x$($PKGCONFIG --variable=prefix cups)" = x/usr], [
+    CUPS_SERVERROOT="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=cups_serverroot cups)"
+    AS_IF([test -z "$CUPS_SERVERROOT"], [
+	AS_IF([test x$host_os_name = xdarwin], [
+	    CUPS_SERVERROOT="/private/etc/cups"
+	], [test "x$cups_prefix" = x/usr], [
 	    CUPS_SERVERROOT="/etc/cups"
 	], [
-	    CUPS_SERVERROOT="$($PKGCONFIG --variable=prefix cups)/etc/cups"
+	    CUPS_SERVERROOT="$cups_prefix/etc/cups"
 	])
     ])
     AC_DEFINE_UNQUOTED(CUPS_SERVERROOT, "$CUPS_SERVERROOT", [CUPS serverroot])
@@ -125,16 +147,15 @@ AS_IF([$PKGCONFIG --exists cups3], [
     AC_DEFINE_UNQUOTED(CUPS_FONTPATH, "$CUPS_FONTPATH",
 		       [Path to CUPS fonts dir])
     AC_SUBST(CUPS_FONTPATH)
-    CUPS_SERVERBIN="$($PKGCONFIG --variable=prefix cups)/lib/cups"
+    CUPS_SERVERBIN="$(PKG_CONFIG_SYSROOT_DIR= $PKGCONFIG --variable=cups_serverbin cups)"
+    AS_IF([test -z "$CUPS_SERVERBIN"], [
+	CUPS_SERVERBIN="$cups_prefix/lib/cups"
+    ])
     AC_DEFINE_UNQUOTED(CUPS_SERVERBIN, "$CUPS_SERVERBIN",
 		       [Path to CUPS binaries dir])
     AC_SUBST(CUPS_SERVERBIN)
 ], [
     AC_MSG_RESULT(no)
-    AC_ARG_WITH([cups-config],
-		[AS_HELP_STRING([--with-cups-config=path], [Specify path to cups-config executable.])],
-		[with_cups_config="$withval"],
-		[with_cups_config=system])
     AS_IF([test "x$with_cups_config" != "xsystem"], [
 	CUPSCONFIG=$with_cups_config
     ], [

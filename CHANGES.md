@@ -1,5 +1,109 @@
 # CHANGES - libppd v2.1.1 - 2025-02-19
 
+## CHANGES IN V2.2b1 (TBA)
+
+- API additions
+  - `ppdCacheGetSize2()`: Adopts the fix for getting custom size names
+    from CUPS (CUPS issue #1238) without breaking the API of
+    `ppdCacheGetSize()`.
+  - `ppdClose()` renamed to `ppdClose2()`, with a macro for the old
+    name, to avoid a clash with libcups.
+  - `ppdFinishingsKeywords[]`: Table of the choice names of the
+    StapleLocation, PunchMedia and FoldType options for the finishings
+    enum values, so that cups-browsed can match the options of cluster
+    member printers.
+  - Pull requests #58, #64, #147
+
+- `ppdFilterUniversal()`: Accept searchable PDF
+  (`application/vnd.cups-pdf-ocr`) as output (Pull request #140).
+
+- `ppdCreatePPDFromIPP2()`: Hardened the PPD generator against malicious
+  printers: escape control characters in IPP string attributes and in
+  the generic raster attribute values, only write validated values and
+  filtered strings from the printer's strings file into the PPD, copy
+  only scalar preset members, and validate `printer-strings-uri`
+  against special files and loopback addresses, so that a printer
+  cannot inject PPD directives or make the generator read local files
+  (Pull requests #89, #105, #129, #141, #143).
+
+- Thread safety: Build with POSIX threads, so that the library's locks
+  and per-thread data actually work, keep the raster error buffer per
+  thread, and swap the PPD cache status message under a lock (Pull
+  request #103).
+
+- `ppdFilterPDFToPS()`: Do not let pstops reverse the pages again when
+  the input comes from pdftopdf, as they are already in the right
+  order, fixed the printer make and model used for quirks, reject a
+  negative `pdftops-max-image-resolution`, and do not crash on
+  PDFTOPDF comments without a colon (Pull requests #97, #101, #121,
+  #122).
+
+- PPD filter functions: Mark the PPD's "Copies" option with the real
+  number of copies when hardware copies are used, pass PageSize to
+  external CUPS filters, output PDF for gstopxl-style filters, and
+  fixed the filter streaming mode check (Pull requests #102, #133,
+  #134, #142).
+
+- SECURITY: Fixed the range check for job password strings to reject
+  negative values, the same bug as in CUPS, taking over the fix from
+  CUPS 2.4.x.
+
+  (CVE-2026-39314)
+
+- Buffer overflows and out-of-bounds reads: Fixed them in
+  `ppdCacheCreateWithPPD()`, `ppdEmitString()`, PPD attributes with
+  more than 20 items, the "texttotext" suffix check, `ppd_unquote()`,
+  `ppdLutLoad()`, the ppdc token buffer, tar headers of the PPD
+  collection, `doc_printf()` in imagetops/pstops, the fixed buffers of
+  `ppdFilterUniversal()`, and the PostScript stack of
+  `ppdRasterInterpretPPD()`, which also range-checks the page geometry
+  now, and `rastertops` bounds `cupsBytesPerLine` (Pull requests #70,
+  #72, #92, #99, #108, #111, #114, #115, #123, #125, #127, #132, #146).
+
+- `ppdCreatePPDFromIPP2()`: Use the DNS-SD make and model if the IPP
+  attributes only give defaults, split the DNS-SD pdl format list, let
+  "stackingorder" alone decide the output order, write UTF-8 as
+  `LanguageEncoding`, skip group separators in the raster attribute
+  loop, drop the broken URF default resolution check, and fixed a
+  crash with a wrong-tag `output-bin-default` attribute (OCU-01-002)
+  (Pull requests #78, #98, #120, #136, #137, #144).
+
+- PWG/PPD option mapping: `ppdCacheGetPageSize()` picks the closest
+  page size, FastGray is mapped to bi-level when the printer supports
+  it, the comparisons in `ppdPwgInputSlotForSource()` and
+  `ppdPwgMediaTypeForType()` are not inverted any more, and
+  `ppdCacheAssignPresets()` checks for a NULL nickname and empty
+  options and computes pixel counts in 64 bits (Pull requests #57,
+  #106, #110, #112, #125, #135).
+
+- Robustness: Reject custom page size parameters of the wrong type,
+  verify the base for `strtol()`, fail cleanly on truncated raster
+  rows, guard `ppdFindCustomOption()` against a NULL keyword, do not
+  close a NULL image, check allocations and file handles in the PPD
+  collection, use a signed type for `read()` results, and fixed memory
+  leaks, also mirroring a fix from CUPS (CUPS pull request #1629) (Pull
+  requests #56, #61, #94, #104, #107, #109, #116, #117, #126, #130,
+  #138).
+
+- Clarified the Poppler grayscale warning message (Pull request #63).
+
+- CI: Added a unit test suite for the libppd API, build and test
+  workflows for 4 architectures and CUPS 2.4, 2.5 and 3.x,
+  autopkgtests, CodeQL and cppcheck static analysis, and set
+  least-privilege permissions for the workflows (Pull requests #67,
+  #68, #71, #73, #75, #76, #80, #87, #88, #96, #145).
+
+- Build system: Require libcupsfilters 2.0.0, read the minimum PDFio
+  version from libcupsfilters, take the CUPS directories from the `.pc`
+  file, use the standard Autoconf check for `long long` and remove
+  checks for unused interfaces, fixed the hardcoded path for pdftops
+  and `_CUPS_MUTEX_INITIALIZER` on Windows, and fixed cppcheck findings
+  (Pull requests #59, #66, #113, #124, #128, #139, #149).
+
+- Documentation: Listed the zlib development dependency in the
+  installation guide (Pull request #118).
+
+
 ## CHANGES IN V2.1.1 (19th February 2025)
 
 - pdftops: Use Poppler for a few old Epson laser printers

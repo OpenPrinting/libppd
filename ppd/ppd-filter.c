@@ -136,8 +136,7 @@ ppdFilterCUPSWrapper(
   filter_data.extension = NULL;
   filter_data.logfunc = cfCUPSLogFunc;  // Logging scheme of CUPS
   filter_data.logdata = NULL;
-  filter_data.iscanceledfunc = cfCUPSIsCanceledFunc; // Job-is-canceled
-						     // function
+  filter_data.iscanceledfunc = JobCanceled ? cfCUPSIsCanceledFunc : NULL;
   filter_data.iscanceleddata = JobCanceled;
 
   //

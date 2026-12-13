@@ -66,6 +66,7 @@ check_PROGRAMS = \
 	test_ppd_conflicts \
 	test_ppd_emit \
 	test_ppd_filter \
+	test_ppd_postscript_filter \
 	test_ppd_generator \
 	test_ppd_load_profile \
 	test_ppd_thread \
@@ -252,6 +253,24 @@ test_ppd_filter_CFLAGS = \
 	-I$(srcdir)/ppd/ \
 	$(LIBCUPSFILTERS_CFLAGS) \
 	$(CUPS_CFLAGS)
+
+test_ppd_postscript_filter_SOURCES = ppd/test_ppd_postscript_filter.c
+test_ppd_postscript_filter_LDADD = \
+	libppd.la \
+	$(LIBCUPSFILTERS_LIBS) \
+	$(CUPS_LIBS)
+test_ppd_postscript_filter_CFLAGS = \
+	$(LIBCUPSFILTERS_CFLAGS) \
+	$(CUPS_CFLAGS)
+
+EXTRA_DIST += ppd/test-postscript-nup.sh
+
+# Requires Ghostscript, pdfinfo, and the pdftopdf fix from libcupsfilters #340.
+check-postscript-nup: test_ppd_postscript_filter
+	$(SHELL) "$(srcdir)/ppd/test-postscript-nup.sh" "$(CUPS_GHOSTSCRIPT)" \
+		"./test_ppd_postscript_filter"
+
+.PHONY: check-postscript-nup
 
 test_ppd_generator_SOURCES = ppd/test_ppd_generator.c
 test_ppd_generator_LDADD = \

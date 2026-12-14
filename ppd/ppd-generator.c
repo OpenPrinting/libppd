@@ -506,7 +506,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
   int			xres, yres;	// Resolution values
   cups_array_t          *common_res,    // Common resolutions of all PDLs
                         *current_res,   // Resolutions of current PDL
-                        *pdl_list;      // List of PDLs
+                        *pdl_list = NULL; // List of PDLs
   cf_res_t              *common_def,    // Common default resolution
                         *current_def,   // Default resolution of current PDL
                         *min_res,       // Minimum common resolution
@@ -1241,6 +1241,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
   if (cupsArrayFind(pdl_list, "image/png"))
     cupsFilePuts(fp, "*cupsFilter2: \"image/png image/png 0 -\"\n");
   cupsArrayDelete(pdl_list);
+  pdl_list = NULL;
   if (manual_copies < 0)
     manual_copies = 1;
   if (formatfound == 0)
@@ -3010,6 +3011,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
  bad_ppd:
 
+  if (pdl_list) cupsArrayDelete(pdl_list);
   if (common_res) cupsArrayDelete(common_res);
   if (common_def) free(common_def);
   if (min_res) free(min_res);

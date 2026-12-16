@@ -1,5 +1,13 @@
 # CHANGES - libppd v2.1.1 - 2025-02-19
 
+## CHANGES IN V2.2b1 (TBA)
+
+- Renamed the 40 functions which libcups 2.x exports too from `ppdXxx()`
+  to `libppdXxx()`, so that a program linked against both libraries cannot
+  mix them and crash (Issue #52). `ppd/ppd.h` maps the old names to the new
+  ones, so source code does not change, but programs linked against libppd
+  need to be rebuilt. `ppdClose2()` is deprecated in favor of `ppdClose()`.
+
 ## CHANGES IN V2.1.1 (19th February 2025)
 
 - pdftops: Use Poppler for a few old Epson laser printers

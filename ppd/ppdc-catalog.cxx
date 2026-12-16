@@ -408,9 +408,9 @@ ppdcCatalog::load_messages(
 	which   = 2;
       }
       else if (line[0] == '\"' && which == 2)
-	strncat(str, ptr, sizeof(str) - 1);
+	strncat(str, ptr, sizeof(str) - strlen(str) - 1);
       else if (line[0] == '\"' && which == 1)
-	strncat(id, ptr, sizeof(id) - 1);
+	strncat(id, ptr, sizeof(id) - strlen(id) - 1);
       else
       {
 	fprintf(stderr, _("ppdc: Unexpected text on line %d of %s.\n"),

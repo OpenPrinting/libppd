@@ -38,6 +38,57 @@
 
 
 //
+// libcups 2.x exports its own version of these PPD functions, with a
+// different layout for the private data behind ppd_file_t.  Rename ours so
+// that a program linked against both libraries cannot mix the two.  Source
+// code keeps using the ppdXxx() names.
+//
+
+#  if CUPS_VERSION_MAJOR < 3
+#  define ppdClose                libppdClose
+#  define ppdCollect              libppdCollect
+#  define ppdCollect2             libppdCollect2
+#  define ppdConflicts            libppdConflicts
+#  define ppdEmit                 libppdEmit
+#  define ppdEmitAfterOrder       libppdEmitAfterOrder
+#  define ppdEmitFd               libppdEmitFd
+#  define ppdEmitJCL              libppdEmitJCL
+#  define ppdEmitJCLEnd           libppdEmitJCLEnd
+#  define ppdEmitString           libppdEmitString
+#  define ppdErrorString          libppdErrorString
+#  define ppdFindAttr             libppdFindAttr
+#  define ppdFindChoice           libppdFindChoice
+#  define ppdFindCustomOption     libppdFindCustomOption
+#  define ppdFindCustomParam      libppdFindCustomParam
+#  define ppdFindMarkedChoice     libppdFindMarkedChoice
+#  define ppdFindNextAttr         libppdFindNextAttr
+#  define ppdFindOption           libppdFindOption
+#  define ppdFirstCustomParam     libppdFirstCustomParam
+#  define ppdFirstOption          libppdFirstOption
+#  define ppdInstallableConflict  libppdInstallableConflict
+#  define ppdIsMarked             libppdIsMarked
+#  define ppdLastError            libppdLastError
+#  define ppdLocalize             libppdLocalize
+#  define ppdLocalizeAttr         libppdLocalizeAttr
+#  define ppdLocalizeIPPReason    libppdLocalizeIPPReason
+#  define ppdLocalizeMarkerName   libppdLocalizeMarkerName
+#  define ppdMarkDefaults         libppdMarkDefaults
+#  define ppdMarkOption           libppdMarkOption
+#  define ppdNextCustomParam      libppdNextCustomParam
+#  define ppdNextOption           libppdNextOption
+#  define ppdOpen                 libppdOpen
+#  define ppdOpen2                libppdOpen2
+#  define ppdOpenFd               libppdOpenFd
+#  define ppdOpenFile             libppdOpenFile
+#  define ppdPageLength           libppdPageLength
+#  define ppdPageSize             libppdPageSize
+#  define ppdPageSizeLimits       libppdPageSizeLimits
+#  define ppdPageWidth            libppdPageWidth
+#  define ppdSetConformance       libppdSetConformance
+#  endif // CUPS_VERSION_MAJOR < 3
+
+
+//
 // C++ magic...
 //
 
@@ -617,8 +668,9 @@ typedef struct
 // Definition for backward compatibility, will be removed soon
 #define cupsMarkOptions cupsMarkOptions_USE_ppdMarkOptions_INSTEAD
 
+extern void		ppdClose(ppd_file_t *ppd);
+// Deprecated, use ppdClose()
 extern void		ppdClose2(ppd_file_t *ppd);
-#define       ppdClose ppdClose2
 
 extern int		ppdCollect(ppd_file_t *ppd, ppd_section_t section,
 			           ppd_choice_t  ***choices);

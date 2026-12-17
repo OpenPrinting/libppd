@@ -88,7 +88,10 @@ TESTS = \
 	test_ppd_load_profile \
 	test_ppd_thread \
 	test_ppd_raster \
-	test_ppd_rastertops
+	test_ppd_rastertops \
+	ppd/test-symbol-clash.sh
+EXTRA_DIST += \
+	ppd/test-symbol-clash.sh
 
 libppd_la_SOURCES = \
 	ppd/ppd-attr.c \

@@ -657,10 +657,11 @@ ppdLoadAttributes(
 	  yres = res_y[0];
 	}
       }
-      else if (items[0][0] && ((num = strtol(items[0], &p, 10)) | 1) && errno == 0 && *p == '\0')
+      else if (items[0][0] && (errno = 0, num = strtol(items[0], &p, 10), errno == 0) && *p == '\0')
       {
-	// bitwise OR is used in case the read string is "0".
-	// we had to use strtol() in case there are keyword values starting with a number...
+	// errno is reset right before strtol() since 0 is both a valid result
+	// and the failure return. We had to use strtol() in case there are
+	// keyword values starting with a number...
 	int_item[0] = num;
 
 	// Integer number(s)

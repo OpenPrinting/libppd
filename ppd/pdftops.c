@@ -629,6 +629,14 @@ ppdFilterPDFToPS(int inputfd,		// I - File descriptor input stream
     num_pstops_options = cupsAddOption("OutputOrder",
 				       "Normal",
 				       num_pstops_options, &pstops_options);
+
+    //
+    // pdftopdf has also mirrored the pages already, so pstops must not
+    // mirror them again and the printer must not mirror them either
+    //
+
+    if (ppd && ppdFindMarkedChoice(ppd, "MirrorPrint"))
+      ppdMarkOption(ppd, "MirrorPrint", "False");
   }
 
   //

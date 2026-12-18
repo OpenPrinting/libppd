@@ -936,8 +936,10 @@ ppdFilterImageToPS(int inputfd,			// I - File descriptor input
 
   if ((choice = ppdFindMarkedChoice(ppd, "MirrorPrint")) != NULL)
   {
+    // We mirror the pages ourselves, so do not let the PPD's MirrorPrint
+    // code tell the printer to mirror them again
     val = choice->choice;
-    choice->marked = 0;
+    ppdMarkOption(ppd, "MirrorPrint", "False");
   }
   else
     val = cupsGetOption("mirror", num_options, options);

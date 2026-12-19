@@ -1776,5 +1776,53 @@ main(void)
   ippDelete(resp);
 
 
+  // =========================================================================
+  // Group 18: Choice labels on the choice lines (T64)
+  // =========================================================================
+
+  // T64 — The label of an InputSlot, MediaType, or OutputBin choice is on
+  //       the choice's own line, so it does not depend on the locale the
+  //       PPD was generated in.  A "*ll_CC.Option Choice/Text" line alone
+  //       is only used by ppdLocalize() for that one locale, everyone else
+  //       sees the bare keyword.
+  testBegin("InputSlot/MediaType/OutputBin labels are on the choice lines");
+  resp = make_pdf_ipp();
+  {
+    const char *sources[2] = { "auto", "by-pass-tray" };
+    const char *types[2] = { "stationery", "stationery-letterhead" };
+
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "media-source-supported", 2, NULL, sources);
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD,
+                  "media-type-supported", 2, NULL, types);
+  }
+  add_output_bin(resp, "face-down", NULL);
+  add_strings(resp, strings_file, sizeof(strings_file),
+              "\"media-source.by-pass-tray\" = \"By-pass Tray\";\n"
+              "\"media-type.stationery-letterhead\" = \"Letterhead\";\n"
+              "\"output-bin.face-down\" = \"Face Down\";\n");
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  {
+    ppd_choice_t *slot = NULL, *type = NULL, *bin = NULL;
+
+    if ((option = ppd ? ppdFindOption(ppd, "InputSlot") : NULL) != NULL)
+      slot = ppdFindChoice(option, "ByPassTray");
+    if ((option = ppd ? ppdFindOption(ppd, "MediaType") : NULL) != NULL)
+      type = ppdFindChoice(option, "StationeryLetterhead");
+    if ((option = ppd ? ppdFindOption(ppd, "OutputBin") : NULL) != NULL)
+      bin = ppdFindChoice(option, "FaceDown");
+
+    testEndMessage(slot && !strcmp(slot->text, "By-pass Tray") &&
+                   type && !strcmp(type->text, "Letterhead") &&
+                   bin && !strcmp(bin->text, "Face Down"),
+                   "InputSlot \"%s\", MediaType \"%s\", OutputBin \"%s\"",
+                   slot ? slot->text : "(none)", type ? type->text : "(none)",
+                   bin ? bin->text : "(none)");
+  }
+  ppdClose(ppd);
+  unlink(strings_file);
+  ippDelete(resp);
+
+
   return (testsPassed ? 0 : 1);
 }

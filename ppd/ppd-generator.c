@@ -1767,7 +1767,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	  break;
       if (j >= 0)
       {
-	cupsFilePrintf(fp, "*InputSlot %s: \"<</MediaPosition %d>>setpagedevice\"\n", ppdname, j);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
+	cupsFilePrintf(fp, "*InputSlot %s%s%s: \"<</MediaPosition %d>>setpagedevice\"\n", ppdname, text ? "/" : "", text ? text : "", j);
 	ppd_put_string(fp, lang, "InputSlot", ppdname, human_readable);
       }
       else
@@ -1811,7 +1812,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       human_readable = cfCatalogLookUpChoice((char *)keyword, "media-type",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
-      cupsFilePrintf(fp, "*MediaType %s: \"<</MediaType(%s)>>setpagedevice\"\n", ppdname, ppdname);
+      text = ppd_label(human_readable, NULL, label, sizeof(label));
+      cupsFilePrintf(fp, "*MediaType %s%s%s: \"<</MediaType(%s)>>setpagedevice\"\n", ppdname, text ? "/" : "", text ? text : "", ppdname);
       ppd_put_string(fp, lang, "MediaType", ppdname, human_readable);
     }
     cupsFilePuts(fp, "*CloseUI: *MediaType\n");
@@ -2152,7 +2154,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       human_readable = cfCatalogLookUpChoice((char *)keyword, "output-bin",
 					     opt_strings_catalog,
 					     printer_opt_strings_catalog);
-      cupsFilePrintf(fp, "*OutputBin %s: \"\"\n", ppdname);
+      text = ppd_label(human_readable, NULL, label, sizeof(label));
+      cupsFilePrintf(fp, "*OutputBin %s%s%s: \"\"\n", ppdname, text ? "/" : "", text ? text : "");
       ppd_put_string(fp, lang, "OutputBin", ppdname, human_readable);
       outbin_properties[0] = '\0';
       if (attr2 && i < ippGetCount(attr2))
@@ -2242,7 +2245,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	human_readable = cfCatalogLookUpChoice(buf, "finishings",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
-	cupsFilePrintf(fp, "*StapleLocation %s: \"\"\n", ppd_keyword);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
+	cupsFilePrintf(fp, "*StapleLocation %s%s%s: \"\"\n", ppd_keyword, text ? "/" : "",
+		       text ? text : "");
 	ppd_put_string(fp, lang, "StapleLocation", ppd_keyword, human_readable);
 	cupsFilePrintf(fp, "*cupsIPPFinishings %d/%s: \"*StapleLocation %s\"\n",
 		       value, keyword, ppd_keyword);
@@ -2305,7 +2310,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	human_readable = cfCatalogLookUpChoice(buf, "finishings",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
-	cupsFilePrintf(fp, "*FoldType %s: \"\"\n", ppd_keyword);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
+	cupsFilePrintf(fp, "*FoldType %s%s%s: \"\"\n", ppd_keyword, text ? "/" : "",
+		       text ? text : "");
 	ppd_put_string(fp, lang, "FoldType", ppd_keyword, human_readable);
 	cupsFilePrintf(fp, "*cupsIPPFinishings %d/%s: \"*FoldType %s\"\n",
 		       value, keyword, ppd_keyword);
@@ -2367,7 +2374,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	human_readable = cfCatalogLookUpChoice(buf, "finishings",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
-	cupsFilePrintf(fp, "*PunchMedia %s: \"\"\n", ppd_keyword);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
+	cupsFilePrintf(fp, "*PunchMedia %s%s%s: \"\"\n", ppd_keyword, text ? "/" : "",
+		       text ? text : "");
 	ppd_put_string(fp, lang, "PunchMedia", ppd_keyword, human_readable);
 	cupsFilePrintf(fp, "*cupsIPPFinishings %d/%s: \"*PunchMedia %s\"\n",
 		       value, keyword, ppd_keyword);
@@ -2460,7 +2469,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 	human_readable = cfCatalogLookUpChoice(buf, "finishings",
 					       opt_strings_catalog,
 					       printer_opt_strings_catalog);
-	cupsFilePrintf(fp, "*CutMedia %s: \"\"\n", ppd_keyword);
+	text = ppd_label(human_readable, NULL, label, sizeof(label));
+	cupsFilePrintf(fp, "*CutMedia %s%s%s: \"\"\n", ppd_keyword, text ? "/" : "",
+		       text ? text : "");
 	ppd_put_string(fp, lang, "CutMedia", ppd_keyword, human_readable);
 	cupsFilePrintf(fp, "*cupsIPPFinishings %d/%s: \"*CutMedia %s\"\n",
 		       value, keyword, ppd_keyword);
@@ -2518,7 +2529,9 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       if (human_readable == NULL)
 	human_readable = (char *)keyword;
       ppdPwgPpdizeName(keyword, ppdname, sizeof(ppdname));
-      cupsFilePrintf(fp, "*cupsFinishingTemplate %s: \"\n", ppdname);
+      text = ppd_label(human_readable, NULL, label, sizeof(label));
+      cupsFilePrintf(fp, "*cupsFinishingTemplate %s%s%s: \"\n", ppdname,
+		     text ? "/" : "", text ? text : "");
       for (finishing_attr = ippGetFirstAttribute(finishing_col); finishing_attr;
 	   finishing_attr = ippGetNextAttribute(finishing_col)) {
         if (ippGetValueTag(finishing_attr) == IPP_TAG_BEGIN_COLLECTION &&

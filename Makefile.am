@@ -165,7 +165,7 @@ libppd_la_CXXFLAGS = \
 	$(libppd_la_CFLAGS)
 libppd_la_LDFLAGS = \
 	-no-undefined \
-	-version-info 2
+	-version-info 3
 
 testppd_SOURCES = ppd/testppd.c
 testppd_LDADD = \

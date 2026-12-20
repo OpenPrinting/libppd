@@ -44,7 +44,6 @@
 // code keeps using the ppdXxx() names.
 //
 
-#  if CUPS_VERSION_MAJOR < 3
 #  define ppdClose                libppdClose
 #  define ppdCollect              libppdCollect
 #  define ppdCollect2             libppdCollect2
@@ -85,7 +84,6 @@
 #  define ppdPageSizeLimits       libppdPageSizeLimits
 #  define ppdPageWidth            libppdPageWidth
 #  define ppdSetConformance       libppdSetConformance
-#  endif // CUPS_VERSION_MAJOR < 3
 
 
 //

@@ -1196,6 +1196,8 @@ ppdOpenWithLocalization(
 	strlcpy(choice->text, text[0] ? text : _("Custom"),
 		sizeof(choice->text));
 
+	// A repeated "*Custom<option>" line replaces the code
+	free(choice->code);
 	choice->code = strdup(string);
 
 	if (custom_option->section == PPD_ORDER_JCL)

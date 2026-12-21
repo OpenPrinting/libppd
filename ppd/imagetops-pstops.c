@@ -3944,12 +3944,13 @@ ps_ascii85(pstops_doc_t *doc,
 {
   unsigned	b;			// Binary data word
   unsigned char	c[5];			// ASCII85 encoded chars
+  cf_ib_t	tail[4];		// Last partial group, zero padded
   static int	col = 0;		// Current column
 
 
   while (length > 3)
   {
-    b = (((((data[0] << 8) | data[1]) << 8) | data[2]) << 8) | data[3];
+    b = ((((((unsigned)data[0] << 8) | data[1]) << 8) | data[2]) << 8) | data[3];
 
     if (b == 0)
     {
@@ -3986,8 +3987,9 @@ ps_ascii85(pstops_doc_t *doc,
   {
     if (length > 0)
     {
-      memset(data + length, 0, 4 - length);
-      b = (((((data[0] << 8) | data[1]) << 8) | data[2]) << 8) | data[3];
+      memset(tail, 0, sizeof(tail));
+      memcpy(tail, data, length);
+      b = ((((((unsigned)tail[0] << 8) | tail[1]) << 8) | tail[2]) << 8) | tail[3];
 
       c[4] = (b % 85) + '!';
       b /= 85;

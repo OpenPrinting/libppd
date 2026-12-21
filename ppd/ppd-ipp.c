@@ -643,8 +643,11 @@ ppdLoadAttributes(
       {
 	// Resolutions
 	for (j = 0; j < num_items; j ++)
+	{
+	  res_x[j] = res_y[j] = 0;
 	  if (sscanf(items[j], "%dx%d", &res_x[j], &res_y[j]) == 1)
 	    res_y[j] = res_x[j];
+	}
 	ippAddResolutions(attrs, IPP_TAG_PRINTER, item_buf, num_items,
 			  IPP_RES_PER_INCH, res_x, res_y);
 	// Default resolution?

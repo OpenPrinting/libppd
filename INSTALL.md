@@ -79,4 +79,15 @@ This guide provides instructions for compiling and installing OpenPrinting libpp
   sudo dnf install zlib-devel
   ```
 
+### For openSUSE-based Systems
+- Install C and C++ compilers, make, autoconf:
+  ```
+  sudo zypper install gcc gcc-c++ make autoconf
+  ```
+- Install libcups and libcupsfilters:
+- Install the zlib development package:
+  ```
+  sudo zypper install zlib-devel
+  ```
+
 Note: The above commands are for common Linux distributions. For other operating systems or distributions, refer to respective package management instructions.

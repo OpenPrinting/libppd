@@ -1083,28 +1083,16 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       for (int i = 0, count = ippGetCount(attr); i < count; i ++)
       {
        	const char *rs = ippGetString(attr, i, NULL); // RS values
-        const char *rsCopy = ippGetString(attr, i, NULL); // RS values(copy)
-	if (strncasecmp(rs, "RS", 2)) // Comparing attributes to have RS in
-	                              // the beginning to indicate the
-	                              // resolution feature
+	if (!rs || strncasecmp(rs, "RS", 2)) // Comparing attributes to have RS in
+	                                     // the beginning to indicate the
+	                                     // resolution feature
 	  continue;
+        int maxRes = (int)(sizeof(resArray) / sizeof(resArray[0]));
         int resCount = 0; // Using a count variable which can be reset
-        while (*rsCopy != '\0') // Parsing through the copy pointer to
-	                        // determine the no. of resolutions
-        {
-          if (*rsCopy == '-')
-          {
-            resCount ++;
-          }
-          rsCopy ++;
-        }
-        resCount ++;
-        resStore = resCount;
-        resCount = 0;
         resArray[resCount] = atoi(rs + 2);
         resCount ++;
-        while (*rs != '\0') // Parsing through the entire pointer and
-	                    // appending each resolution to an array
+        while (*rs != '\0' && resCount < maxRes) // Parsing through the entire pointer and
+	                                          // appending each resolution to an array
         {
           if (*rs == '-')
           {
@@ -1113,6 +1101,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
           }
           rs ++;
         }
+        resStore = resCount;
 	// Finding and storing the important dpi.
 	// Lowdpi the lowest resolution, hidpi the highest resolution and
 	// middpi finding the middle resolution

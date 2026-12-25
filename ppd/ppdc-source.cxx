@@ -1983,6 +1983,8 @@ ppdcSource::get_token(ppdcFile *fp,	// I - File to read
 	  break;
 	else if (nameptr < (name + sizeof(name) - 1))
 	  *nameptr++ = (char)fp->get();
+	else
+	  fp->get();
       }
 
       if (nameptr == name)

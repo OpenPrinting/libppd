@@ -802,7 +802,7 @@ ppdCollectionGetPPD(
     {
       if (log) log(ld, CF_LOGLEVEL_WARN,
 		   "libppd: [PPD Collections] Unable to execute \"%s\": %s",
-		   tempname, strerror(errno));
+		   realname, strerror(errno));
       return(NULL);
     }
   }

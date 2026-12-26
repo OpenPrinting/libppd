@@ -1323,7 +1323,7 @@ ppdFilterImageToPS(int inputfd,			// I - File descriptor input
       if (log) log(ld, CF_LOGLEVEL_DEBUG,
 		   "ppdFilterImageToPS: Auto orientation...");
 
-      if ((xsize * ysize) < (xsize2 * xsize2))
+      if ((xsize * ysize) < (xsize2 * ysize2))
       {
 	//
 	// Do landscape orientation...

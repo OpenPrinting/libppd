@@ -1823,6 +1823,41 @@ main(void)
   unlink(strings_file);
   ippDelete(resp);
 
+  // =========================================================================
+  // Group 19: Bounds-checked urf-supported RS resolution list (T65)
+  // =========================================================================
+
+  testBegin("urf-supported RS list with >32767 entries does not overflow");
+  {
+    const int n_extra = 33000;
+    size_t len = 2 + 3 + (size_t)n_extra * 4 + 1;
+    char *rs_long = (char *)malloc(len);
+    char *p = rs_long;
+
+    memcpy(p, "RS300", 5);
+    p += 5;
+    for (int k = 0; k < n_extra; k ++)
+    {
+      memcpy(p, "-600", 4);
+      p += 4;
+    }
+    *p = '\0';
+
+    const char *urf_long[3] = { "V1.4", "W8", rs_long };
+    resp = ippNew();
+    add_format(resp, "image/urf");
+    ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD, "urf-supported",
+                  3, NULL, urf_long);
+    result = ppdCreatePPDFromIPP2(buffer, sizeof(buffer), resp,
+                                  "Test", "image/urf",
+                                  0, 0, NULL, NULL, NULL, NULL, NULL, 0);
+    testEndMessage(result != NULL, "result=%p", (void *)result);
+    if (result == buffer)
+      unlink(buffer);
+    ippDelete(resp);
+    free(rs_long);
+  }
+
 
   return (testsPassed ? 0 : 1);
 }

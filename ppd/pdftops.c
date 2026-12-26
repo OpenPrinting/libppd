@@ -1806,10 +1806,12 @@ ppdFilterPDFToPS(int inputfd,		// I - File descriptor input stream
     {
       if (iscanceled && iscanceled(icd))
       {
-	kill(pdf_pid, SIGTERM);
-	if (need_post_proc)
+	if (pdf_pid > 0)
+	  kill(pdf_pid, SIGTERM);
+	if (need_post_proc && post_proc_pid > 0)
 	  kill(post_proc_pid, SIGTERM);
-	kill(pstops_pid, SIGTERM);
+	if (ppd && pstops_pid > 0)
+	  kill(pstops_pid, SIGTERM);
       }
     }
 

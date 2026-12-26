@@ -157,21 +157,17 @@ ppdGetOptions(cups_option_t **options,	// O - Options
 
     if (attr)
     {
-      char	*ptr;			// Pointer into value
+      int	i, count;		// Looping vars
       int	fin;			// Current value
 
-      ippAttributeString(attr, valstr, sizeof(valstr));
-      value = valstr;
-
-      for (fin = strtol(value, &ptr, 10); fin > 0; fin = strtol(ptr + 1, &ptr, 10))
+      for (i = 0, count = ippGetCount(attr); i < count; i ++)
       {
-	num_options =
-	  ppdCacheGetFinishingOptions(ppd_cache, NULL,
-				      (ipp_finishings_t)fin,
-				      num_options, options);
-
-	if (*ptr != ',')
-	  break;
+	fin = ippGetInteger(attr, i);
+	if (fin > 0)
+	  num_options =
+	    ppdCacheGetFinishingOptions(ppd_cache, NULL,
+					(ipp_finishings_t)fin,
+					num_options, options);
       }
     }
 
@@ -225,37 +221,40 @@ ppdGetOptions(cups_option_t **options,	// O - Options
 				    num_options, options);
     }
 
-    if ((attr = ippFindAttribute(job_attrs, "print-quality", IPP_TAG_ZERO))
-	== NULL)
-      attr = ippFindAttribute(printer_attrs, "print-quality-default",
-			      IPP_TAG_ZERO);
+    ipp_attribute_t *pq_attr, *pcm_attr;
 
-    if (attr)
+    if ((pq_attr = ippFindAttribute(job_attrs, "print-quality", IPP_TAG_ZERO))
+	== NULL)
+      pq_attr = ippFindAttribute(printer_attrs, "print-quality-default",
+				 IPP_TAG_ZERO);
+
+    if ((pcm_attr = ippFindAttribute(job_attrs, "print-color-mode", IPP_TAG_ZERO))
+	== NULL)
+      pcm_attr = ippFindAttribute(printer_attrs, "print-color-mode-default",
+				  IPP_TAG_ZERO);
+
+    if (pq_attr || pcm_attr)
     {
       int		i;		// Looping var
-      int		pq;		// Print quality (0-2)
+      int		pq = 1;		// Print quality (0-2, default normal)
       int		pcm = 1;	// Print color model
                                         // (0 = mono, 1 = color)
       int		num_presets;	// Number of presets
       cups_option_t	*presets;	// Presets
 
-      ippAttributeString(attr, valstr, sizeof(valstr));
-      value = valstr;
-      if (!strcmp(value, "draft"))
-        pq = 0;
-      else if (!strcmp(value, "high"))
-        pq = 2;
-      else
-        pq = 1;
-
-      if ((attr = ippFindAttribute(job_attrs, "print-color-mode", IPP_TAG_ZERO))
-	  == NULL)
-	attr = ippFindAttribute(printer_attrs, "print-color-mode-default",
-				IPP_TAG_ZERO);
-
-      if (attr)
+      if (pq_attr)
       {
-	ippAttributeString(attr, valstr, sizeof(valstr));
+	ippAttributeString(pq_attr, valstr, sizeof(valstr));
+	value = valstr;
+	if (!strcmp(value, "draft"))
+	  pq = 0;
+	else if (!strcmp(value, "high"))
+	  pq = 2;
+      }
+
+      if (pcm_attr)
+      {
+	ippAttributeString(pcm_attr, valstr, sizeof(valstr));
 	value = valstr;
 	if (value && !strcmp(value, "monochrome"))
 	  pcm = 0;

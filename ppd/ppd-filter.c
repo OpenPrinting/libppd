@@ -1285,7 +1285,15 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
     else
     {
       // Just pass through the data unchanged...
-      fp = fdopen(outputfd, "w");
+      if ((fp = fdopen(outputfd, "w")) == NULL)
+      {
+	if (log) log(ld, CF_LOGLEVEL_ERROR,
+		     "ppdFilterEmitJCL: Unable to open output stream: %s",
+		     strerror(errno));
+	if (inputfd >= 0)
+	  close(inputfd);
+	return (1);
+      }
       while ((bytes = read(inputfd, buf, sizeof(buf))) > 0)
 	fwrite(buf, 1, (size_t)bytes, fp);
       close(inputfd);
@@ -1373,7 +1381,16 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
   // Assemble the output: Exit server, JCL preamble, PDF output, JCL postamble
   //
 
-  fp = fdopen(outputfd, "w");
+  if ((fp = fdopen(outputfd, "w")) == NULL)
+  {
+    if (log) log(ld, CF_LOGLEVEL_ERROR,
+		 "ppdFilterEmitJCL: Unable to open output stream: %s",
+		 strerror(errno));
+    close(outfds[0]);
+    if (!streaming)
+      while (waitpid(pid, &status, 0) < 0 && errno == EINTR);
+    return (1);
+  }
   if (filter_data_ext)
   {
     ppdEmit(filter_data_ext->ppd, fp, PPD_ORDER_EXIT);

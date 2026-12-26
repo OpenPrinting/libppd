@@ -1832,8 +1832,15 @@ main(void)
     const int n_extra = 33000;
     size_t len = 2 + 3 + (size_t)n_extra * 4 + 1;
     char *rs_long = (char *)malloc(len);
-    char *p = rs_long;
+    char *p;
 
+    if (!rs_long)
+    {
+      testEndMessage(false, "malloc(%u) failed", (unsigned)len);
+      return (1);
+    }
+
+    p = rs_long;
     memcpy(p, "RS300", 5);
     p += 5;
     for (int k = 0; k < n_extra; k ++)

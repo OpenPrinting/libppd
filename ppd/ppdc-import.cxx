@@ -173,15 +173,18 @@ ppdcSource::import_ppd(const char *f)	// I - Filename
     size_choice   = ppdFindChoice(size_option, size->name);
 
     // Create a new media size record and add it to the driver...
-    csize = new ppdcMediaSize(size->name, size_choice->text, size->width,
-			      size->length, size->left, size->bottom,
+    csize = new ppdcMediaSize(size->name,
+			      size_choice ? size_choice->text : size->name,
+			      size->width, size->length,
+			      size->left, size->bottom,
 			      size->width - size->right,
 			      size->length - size->top,
-			      size_choice->code, region_choice->code);
+			      size_choice ? size_choice->code : NULL,
+			      region_choice ? region_choice->code : NULL);
 
      driver->add_size(csize);
 
-     if (!strcasecmp(size_option->defchoice, size->name))
+     if (size_option && !strcasecmp(size_option->defchoice, size->name))
        driver->set_default_size(csize);
   }
 

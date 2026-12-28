@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Regression test for OpenPrinting/libppd#93.
+# Regression tests for PostScript N-up and copy handling.
 #
 # Licensed under Apache License v2.0.  See the file "LICENSE" for more
 # information.
@@ -31,16 +31,29 @@ cat > "$PPD" <<'EOF'
 *PCFileName: "TEST.PPD"
 *Manufacturer: "Generic"
 *Product: "(PostScript Printer)"
+*ShortNickName: "PostScript Printer"
 *ModelName: "PostScript Printer"
 *NickName: "Generic PostScript Printer"
 *PSVersion: "(3010.000) 0"
 *LanguageLevel: "3"
 *ColorDevice: True
+*cupsManualCopies: False
+*OpenUI *Copies: PickOne
+*OrderDependency: 10 AnySetup *Copies
+*DefaultCopies: 1
+*Copies 1: "<</NumCopies 1>>setpagedevice"
+*Copies 2: "<</NumCopies 2>>setpagedevice"
+*CloseUI: *Copies
 *OpenUI *PageSize: PickOne
 *OrderDependency: 10 AnySetup *PageSize
 *DefaultPageSize: A4
 *PageSize A4: "<</PageSize [595 842]>>setpagedevice"
 *CloseUI: *PageSize
+*OpenUI *PageRegion: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: A4
+*PageRegion A4: "<</PageSize [595 842]>>setpagedevice"
+*CloseUI: *PageRegion
 *DefaultImageableArea: A4
 *ImageableArea A4: "18 36 577 806"
 *DefaultPaperDimension: A4
@@ -54,10 +67,17 @@ EOF
 
 options='PageSize=A4 emit-jcl=false number-up=2 pdftops-renderer=gs'
 export FINAL_CONTENT_TYPE=application/postscript
-CONTENT_TYPE=application/pdf "$filter" pdftopdf 1 test "PostScript N-up" 1 \
-    "$options" "$work/input.pdf" > "$work/layout.pdf"
-CONTENT_TYPE=application/vnd.cups-pdf "$filter" pdftops 1 test "PostScript N-up" 1 \
-    "$options" "$work/layout.pdf" > "$work/output.ps"
+
+run_filters()
+{
+    CONTENT_TYPE=application/pdf "$filter" pdftopdf 1 test "PostScript N-up" "$1" \
+        "$2" "$work/input.pdf" > "$work/layout.pdf"
+    CONTENT_TYPE=application/vnd.cups-pdf "$filter" pdftops 1 test "PostScript N-up" "$1" \
+        "$2" "$work/layout.pdf" > "$work/output.ps"
+}
+
+# OpenPrinting/libppd#93
+run_filters 1 "$options"
 "$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pdfwrite \
     "-sOutputFile=$work/output.pdf" -f "$work/output.ps"
 
@@ -83,4 +103,18 @@ if [ "$input_pages" != 8 ] || [ "$layout_pages" != 4 ] || [ "$output_pages" != 4
     echo "Expected 8 input pages, 4 after pdftopdf, and 4 after PostScript rendering." >&2
     status=1
 fi
+
+# The printer can make copies but cannot collate. With Collate=True the
+# PDF already contains both copies. Count rendered sides, since pdfwrite
+# alone does not show extra copies requested by setpagedevice.
+for collate in True False; do
+    run_filters 2 "$options Collate=$collate"
+    "$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pgmraw -r10 \
+        "-sOutputFile=$work/side-$collate-%d.pgm" -f "$work/output.ps"
+    set -- "$work"/side-"$collate"-*.pgm
+    if [ "$#" != 8 ]; then
+        echo "Expected 8 sides for two copies with Collate=$collate, got $#." >&2
+        status=1
+    fi
+done
 exit "$status"

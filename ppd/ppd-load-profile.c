@@ -246,7 +246,10 @@ ppdRGBLoad(ppd_file_t *ppd,		// I - PPD file
   //
 
   for (i = 0; i < num_samples; i ++)
-    if ((attr = ppdFindNextAttr(ppd, "cupsRGBSample", spec)) == NULL)
+  {
+    attr = i == 0 ? ppdFindAttr(ppd, "cupsRGBSample", spec) :
+                    ppdFindNextAttr(ppd, "cupsRGBSample", spec);
+    if (!attr)
       break;
     else if (!attr->value)
     {
@@ -275,6 +278,7 @@ ppdRGBLoad(ppd_file_t *ppd,		// I - PPD file
       if (num_channels > 3)
 	samples[i].colors[3] = (int)(255.0 * values[6] + 0.5);
     }
+  }
 
   //
   // If everything went OK, create the color profile...

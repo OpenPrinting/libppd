@@ -44,7 +44,7 @@
 //                       ("cube_size num_channels num_samples"), validates
 //                       it (cube∈[2,16], chans∈[1,CF_MAX_RGB], samples
 //                       == cube^3), then iterates that many cupsRGBSample
-//                       lines with the SAME spec via ppdFindNextAttr().
+//                       lines with the SAME spec.
 //                       We verify: NULL ppd → NULL, success producing a
 //                       cf_rgb_t whose cube_size/num_channels are echoed
 //                       back, a malformed header → NULL, a count mismatch
@@ -179,27 +179,16 @@ static const char test_ppd_text[] =
   // LUT loader fixtures
   "*cupsBlackDither RGB.Plain.600dpi: \"1.0 2.0 3.0\"\n"
   "*cupsAllDither RGB.Plain.600dpi: \"5.0 6.0 7.0\"\n"
-  // Negative cupsRGBProfile headers come FIRST so the success entry (RGB)
-  // ends up LAST in the cupsRGBProfile sort group.  libppd sorts the attrs
-  // array by name only (ppd_compare_attrs in ppd.c), keeping same-name
-  // entries in source order.  ppdRGBLoad relies on ppdFindNextAttr
-  // landing on cupsRGBSample on its very first step after the cupsRGBProfile
-  // match (ppdFindNextAttr returns NULL the moment it crosses a name
-  // boundary).  So the matching cupsRGBProfile MUST be the last cupsRGBProfile
-  // in source order — anything after it in the same name group would cause
-  // ppdRGBLoad to find zero samples and return NULL.
-  //
+  // Keep the valid header before other profiles to exercise sample lookup.
+  // RGB loader fixture — cube_size = 2, num_channels = 3, num_samples = 8
+  // (the 8 corners of the unit cube; each sample line is "Rr Gg Bb C M Y").
+  "*cupsRGBProfile RGB.Plain.600dpi: \"2 3 8\"\n"
   //   BadCount: num_samples != cube^3 (2^3 = 8, not 9)
   //   BadFmt:   non-numeric value, sscanf returns 0, header rejected
   //   BigCube:  cube_size 17 exceeds the [2,16] bound
   "*cupsRGBProfile BadCount.Plain.600dpi: \"2 3 9\"\n"
   "*cupsRGBProfile BadFmt.Plain.600dpi: \"abc\"\n"
   "*cupsRGBProfile BigCube.Plain.600dpi: \"17 3 4913\"\n"
-  // RGB loader fixture — cube_size = 2, num_channels = 3, num_samples = 8
-  // (the 8 corners of the unit cube; each sample line is "Rr Gg Bb C M Y").
-  // This entry must remain the LAST cupsRGBProfile in source order; see the
-  // ordering note above.
-  "*cupsRGBProfile RGB.Plain.600dpi: \"2 3 8\"\n"
   "*cupsRGBSample RGB.Plain.600dpi: \"0.0 0.0 0.0 0.0 0.0 0.0\"\n"
   "*cupsRGBSample RGB.Plain.600dpi: \"1.0 0.0 0.0 1.0 0.0 0.0\"\n"
   "*cupsRGBSample RGB.Plain.600dpi: \"0.0 1.0 0.0 0.0 1.0 0.0\"\n"
@@ -463,7 +452,7 @@ main(void)
   // Group 4: ppdRGBLoad() (T20-T24)
   //
   // ppdRGBLoad reads "cupsRGBProfile" then walks "cupsRGBSample" with
-  // ppdFindNextAttr() using the spec that the profile lookup resolved.
+  // ppdFindAttr() and ppdFindNextAttr() using the resolved spec.
   // It rejects: missing profile attr, sscanf failing to read 3 ints,
   // cube_size ∉ [2,16], num_channels ∉ [1, CF_MAX_RGB], and num_samples
   // ≠ cube_size³.  On success it returns a cf_rgb_t whose ->cube_size

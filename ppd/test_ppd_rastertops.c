@@ -44,7 +44,7 @@ static char	log_message[1024] = ""; // Last error the filter logged
 //
 
 static void	check_output(const unsigned char *output, size_t bytes,
-			     const unsigned char *expected,
+			     const char *decode, const unsigned char *expected,
 			     size_t expected_bytes);
 static const unsigned char *find_string(const unsigned char *data,
 					size_t bytes, const char *s);
@@ -57,7 +57,7 @@ static unsigned char *run_filter(cups_page_header_t *header,
 				 unsigned char *pixels, FILE *infile,
 				 FILE *outfile, size_t *bytes);
 static void	test_page(cups_page_header_t *header, unsigned char *pixels,
-			  const unsigned char *expected,
+			  const char *decode, const unsigned char *expected,
 			  size_t expected_bytes);
 
 
@@ -99,7 +99,7 @@ main(void)
     for (j = 0; j < sizeof(masks); j ++)
       rgb_image[i * sizeof(masks) + j] = (rgb[i] & masks[j]) ? 0xff : 0x00;
   init_header(&header, 8, 2, CUPS_CSPACE_RGB, 1, 4, 4);
-  test_page(&header, rgb, rgb_image, sizeof(rgb_image));
+  test_page(&header, rgb, "[0 1 0 1 0 1]", rgb_image, sizeof(rgb_image));
 
   //
   // b. 8-bit grayscale: the image data is the raster data...
@@ -109,10 +109,36 @@ main(void)
   for (i = 0; i < sizeof(gray); i ++)
     gray[i] = (unsigned char)(i * 37 + 11);
   init_header(&header, 5, 3, CUPS_CSPACE_K, 8, 1, 8);
-  test_page(&header, gray, gray, sizeof(gray));
+  test_page(&header, gray, "[1 0]", gray, sizeof(gray));
 
   //
-  // c. 8-bit grayscale with 2,000,000 byte lines, which overflowed a default
+  // c. In the "W" and "sW" color spaces 0 is black, so that the values must
+  //    not be inverted...
+  //
+
+  testBegin("ppdFilterRasterToPS(5x3 8-bit luminance)");
+  init_header(&header, 5, 3, CUPS_CSPACE_W, 8, 1, 8);
+  test_page(&header, gray, "[0 1]", gray, sizeof(gray));
+
+  testBegin("ppdFilterRasterToPS(5x3 8-bit sGray)");
+  init_header(&header, 5, 3, CUPS_CSPACE_SW, 8, 1, 8);
+  test_page(&header, gray, "[0 1]", gray, sizeof(gray));
+
+  //
+  // d. CMY goes out as DeviceRGB and has to be inverted.  1-bit CMY data is
+  //    converted like 1-bit RGB...
+  //
+
+  testBegin("ppdFilterRasterToPS(5x1 8-bit CMY)");
+  init_header(&header, 5, 1, CUPS_CSPACE_CMY, 8, 3, 24);
+  test_page(&header, gray, "[1 0 1 0 1 0]", gray, sizeof(gray));
+
+  testBegin("ppdFilterRasterToPS(8x2 1-bit CMY)");
+  init_header(&header, 8, 2, CUPS_CSPACE_CMY, 1, 4, 4);
+  test_page(&header, rgb, "[1 0 1 0 1 0]", rgb_image, sizeof(rgb_image));
+
+  //
+  // e. 8-bit grayscale with 2,000,000 byte lines, which overflowed a default
   //    8 MiB stack when write_flate() kept them in stack arrays...
   //
 
@@ -127,7 +153,7 @@ main(void)
   {
     for (i = 0; i < bytes; i ++)
       pixels[i] = (unsigned char)(i % 251);
-    test_page(&header, pixels, pixels, bytes);
+    test_page(&header, pixels, "[1 0]", pixels, bytes);
     free(pixels);
   }
 
@@ -144,12 +170,14 @@ static void
 check_output(
     const unsigned char *output,	// I - Filter output
     size_t              bytes,		// I - Size of the output
+    const char          *decode,	// I - Expected Decode array
     const unsigned char *expected,	// I - Expected image data
     size_t              expected_bytes) // I - Size of the expected image data
 {
   const unsigned char	*start;		// Start of the image data
   unsigned char		*image;		// Inflated image data
   size_t		image_bytes;	// Size of the inflated image data
+  char			decode_line[64];// Expected Decode line
   z_stream		strm;		// Inflate state
   int			status;		// Inflate status
   static const char	image_op[] = ">> image\n";
@@ -165,6 +193,13 @@ check_output(
   if (!find_string(output, bytes, "\n%%Pages: 1\n"))
   {
     testEndMessage(false, "no \"%%%%Pages: 1\" in the output");
+    return;
+  }
+
+  snprintf(decode_line, sizeof(decode_line), "\n/Decode %s\n", decode);
+  if (!find_string(output, bytes, decode_line))
+  {
+    testEndMessage(false, "no \"/Decode %s\" in the output", decode);
     return;
   }
 
@@ -439,6 +474,7 @@ run_filter(cups_page_header_t *header,	// I - Page header
 static void
 test_page(cups_page_header_t  *header,	// I - Page header
 	  unsigned char       *pixels,	// I - Raster data for the page
+	  const char          *decode,	// I - Expected Decode array
 	  const unsigned char *expected,// I - Expected image data
 	  size_t              expected_bytes)
 					// I - Size of the expected image data
@@ -459,7 +495,7 @@ test_page(cups_page_header_t  *header,	// I - Page header
   else if ((output = run_filter(header, pixels, infile, outfile,
 				&bytes)) != NULL)
   {
-    check_output(output, bytes, expected, expected_bytes);
+    check_output(output, bytes, decode, expected, expected_bytes);
     free(output);
   }
 

@@ -160,23 +160,26 @@ write_image(int           pagewidth,  // I - width of page in points
   switch (mode)
   {
     case CUPS_CSPACE_RGB:
-    case CUPS_CSPACE_CMY:
     case CUPS_CSPACE_SRGB:
     case CUPS_CSPACE_ADOBERGB:
         fprintf(doc->outputfp, "/Decode [0 1 0 1 0 1]\n");
+	break;
+
+    case CUPS_CSPACE_CMY: // Sent as DeviceRGB, so invert it
+        fprintf(doc->outputfp, "/Decode [1 0 1 0 1 0]\n");
 	break;
 	
     case CUPS_CSPACE_CMYK:
         fprintf(doc->outputfp, "/Decode [0 1 0 1 0 1 0 1]\n");
 	break;
   
+    case CUPS_CSPACE_W:
     case CUPS_CSPACE_SW:
         fprintf(doc->outputfp, "/Decode [0 1]\n");
   	break;
 
     default:
     case CUPS_CSPACE_K:
-    case CUPS_CSPACE_W:
         fprintf(doc->outputfp, "/Decode [1 0]\n");
 	break;
   }     
@@ -261,7 +264,8 @@ write_flate(cups_raster_t *ras,	        // I - Image data
   if (header.cupsBitsPerColor == 1 &&
       (header.cupsColorSpace == CUPS_CSPACE_RGB ||
        header.cupsColorSpace == CUPS_CSPACE_ADOBERGB ||
-       header.cupsColorSpace == CUPS_CSPACE_SRGB))
+       header.cupsColorSpace == CUPS_CSPACE_SRGB ||
+       header.cupsColorSpace == CUPS_CSPACE_CMY))
     flag = 1;
 
   // convert_pixels() makes 6 bytes of each byte of 1-bit RGB data

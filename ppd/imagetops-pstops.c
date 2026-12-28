@@ -4386,6 +4386,18 @@ set_pstops_options(
   else
     doc->slow_collate = 0;
 
+  //
+  // ppdFilterLoadPPD() marked the original job copy count.  If pdftopdf
+  // already made the copies or pstops will collate them in software,
+  // the printer must print each output page only once.
+  //
+
+  if (ppd && (doc->copies == 1 || doc->slow_collate))
+  {
+    ppdMarkOption(ppd, "Copies", "1");
+    ppdMarkOption(ppd, "JCLCopies", "1");
+  }
+
   if (!ppdFindOption(ppd, "OutputOrder") && doc->output_order)
     doc->slow_order = 1;
   else

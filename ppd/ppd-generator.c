@@ -2039,13 +2039,25 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
        ippContainsString(attr, "two-sided-long-edge")) ||
       (attr == NULL && duplex))
   {
+    const char *default_duplex = "None";
+
+    defattr = ippFindAttribute(supported, "sides-default", IPP_TAG_KEYWORD);
+    if (attr && defattr && (keyword = ippGetString(defattr, 0, NULL)) != NULL &&
+        ippContainsString(attr, keyword))
+    {
+      if (!strcmp(keyword, "two-sided-long-edge"))
+        default_duplex = "DuplexNoTumble";
+      else if (!strcmp(keyword, "two-sided-short-edge"))
+        default_duplex = "DuplexTumble";
+    }
+
     human_readable = cfCatalogLookUpOption("sides", opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*OpenUI *Duplex/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *Duplex\n"
-		   "*DefaultDuplex: None\n",
+		   "*DefaultDuplex: %s\n",
 		   ppd_label(human_readable, "2-Sided Printing", label,
-			     sizeof(label)));
+			     sizeof(label)), default_duplex);
     human_readable = cfCatalogLookUpChoice("one-sided", "sides",
 					   opt_strings_catalog,
 					   printer_opt_strings_catalog);

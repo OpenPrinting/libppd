@@ -2788,7 +2788,8 @@ ppdcSource::scan_file(ppdcFile   *fp,	// I - File to read
 
       if (cond_state)
       {
-        m->release();
+        if (m)
+          m->release();
         continue;
       }
 

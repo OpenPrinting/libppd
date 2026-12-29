@@ -437,11 +437,21 @@ ppdLoadAttributes(
     default_size = ppdCacheGetSize2(pc, ppd_size->name, ppd_size);
 
     //
-    // Try to find one with the same size...
+    // Try to find one with the same size, also if we got a size which is not
+    // in the list (custom size or second name of a listed size). Prefer one
+    // which is also borderless or not borderless...
     //
 
-    if (!default_size)
+    if (!default_size || default_size == &(pc->custom_size))
     {
+      int borderless = PWG_FROM_POINTS(ppd_size->left) == 0 &&
+		       PWG_FROM_POINTS(ppd_size->bottom) == 0 &&
+		       PWG_FROM_POINTS(ppd_size->width -
+				       ppd_size->right) == 0 &&
+		       PWG_FROM_POINTS(ppd_size->length - ppd_size->top) == 0;
+
+      default_size = NULL;
+
       for (i = 0, pwg_size = pc->sizes; i < pc->num_sizes; i ++, pwg_size ++)
       {
 	if (_PPD_PWG_EQUIVALENT(PWG_FROM_POINTS(ppd_size->width),
@@ -449,12 +459,32 @@ ppdLoadAttributes(
 	    _PPD_PWG_EQUIVALENT(PWG_FROM_POINTS(ppd_size->length),
 				pwg_size->length))
 	{
-	  default_size = pwg_size;
-	  break;
+	  if (borderless == (pwg_size->left == 0 && pwg_size->bottom == 0 &&
+			     pwg_size->right == 0 && pwg_size->top == 0))
+	  {
+	    default_size = pwg_size;
+	    break;
+	  }
+	  else if (!default_size)
+	    default_size = pwg_size;
 	}
       }
     }
  }
+
+  //
+  // Default to the default size of the PPD file...
+  //
+
+  if (!default_size && (ppd_option = ppdFindOption(ppd, "PageSize")) != NULL)
+    for (i = 0, pwg_size = pc->sizes; i < pc->num_sizes; i ++, pwg_size ++)
+    {
+      if (!strcmp(pwg_size->map.ppd, ppd_option->defchoice))
+      {
+        default_size = pwg_size;
+        break;
+      }
+    }
 
   //
   // Default to A4 or Letter...

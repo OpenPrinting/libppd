@@ -1195,6 +1195,43 @@ main(void)
   free(ppd_text);
   ippDelete(resp);
 
+  // A queue created from this PPD should start with the printer's quality.
+  // Fall back to Normal if the default is absent or not a supported choice.
+  {
+    const int quals[] = { IPP_QUALITY_NORMAL, IPP_QUALITY_HIGH,
+                          IPP_QUALITY_DRAFT };
+    const struct
+    {
+      int count;
+      int quality;
+      const char *expected;
+    } cases[] = {
+      { 2, IPP_QUALITY_HIGH,  "High" },
+      { 3, IPP_QUALITY_DRAFT, "Draft" },
+      { 2, IPP_QUALITY_DRAFT, "Normal" },
+      { 2, 0,                 "Normal" }
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i ++)
+    {
+      testBegin("print-quality-default %d with %d supported choices -> %s",
+                cases[i].quality, cases[i].count, cases[i].expected);
+      resp = make_pdf_ipp();
+      ippAddIntegers(resp, IPP_TAG_PRINTER, IPP_TAG_ENUM,
+                     "print-quality-supported", cases[i].count, quals);
+      if (cases[i].quality)
+        ippAddInteger(resp, IPP_TAG_PRINTER, IPP_TAG_ENUM,
+                      "print-quality-default", cases[i].quality);
+      ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+      if (ppd)
+        ppdMarkDefaults(ppd);
+      choice = ppd ? ppdFindMarkedChoice(ppd, "cupsPrintQuality") : NULL;
+      testEnd(choice && !strcmp(choice->choice, cases[i].expected));
+      ppdClose(ppd);
+      ippDelete(resp);
+    }
+  }
+
   // T35 — Fax detection: ipp-features-supported has "faxout" AND
   //       printer-uri-supported contains "faxout" in its URI →
   //       is_fax=1 → *cupsFax: True + *cupsIPPFaxOut: True emitted

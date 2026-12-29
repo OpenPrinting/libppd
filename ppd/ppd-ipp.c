@@ -1206,7 +1206,7 @@ ppdLoadAttributes(
 	       (order == 1 ? "firstToLast" :
 		"unknown")),
 	      (face_up == -1 ? "faceDown" :
-	       (face_up == -1 ? "faceUp" :
+	       (face_up == 1 ? "faceUp" :
 		"unknown")),
 	      pwg_map->ppd);
       if (i == 0)

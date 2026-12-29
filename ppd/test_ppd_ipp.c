@@ -1034,6 +1034,66 @@ main(void)
     ppdClose(ppd21);
   }
 
+  // T71 — The default size has the same dimensions as a size listed before it,
+  //       like Letter and IndexCardLetter in the PPDs of some HP inkjets.
+  testBegin("ppdLoadAttributes(default size listed twice) has media-default");
+  {
+    FILE *f2 = tmpfile();
+    if (!f2)
+    {
+      testEndMessage(false, "tmpfile() failed");
+      return (1);
+    }
+    fputs(test_ppd_text, f2);
+    fputs("*OpenUI *PageSize/Media Size: PickOne\n"
+          "*DefaultPageSize: Statement\n"
+          "*PageSize HalfLetter/Half Letter: \"\"\n"
+          "*PageSize HalfLetter.FB/Half Letter Borderless: \"\"\n"
+          "*PageSize Statement/Statement: \"\"\n"
+          "*PageSize Statement.FB/Statement Borderless: \"\"\n"
+          "*CloseUI: *PageSize\n"
+          "*ImageableArea HalfLetter: \"18 18 378 594\"\n"
+          "*ImageableArea HalfLetter.FB: \"0 0 396 612\"\n"
+          "*ImageableArea Statement: \"18 18 378 594\"\n"
+          "*ImageableArea Statement.FB: \"0 0 396 612\"\n"
+          "*PaperDimension HalfLetter: \"396 612\"\n"
+          "*PaperDimension HalfLetter.FB: \"396 612\"\n"
+          "*PaperDimension Statement: \"396 612\"\n"
+          "*PaperDimension Statement.FB: \"396 612\"\n", f2);
+    rewind(f2);
+    ppd_file_t *ppd2 = ppdOpen(f2);
+    fclose(f2);
+    ppdMarkDefaults(ppd2);
+    ipp_t *attrs2 = ppdLoadAttributes(ppd2);
+    val = ippGetString(ippFindAttribute(attrs2, "media-default",
+                                        IPP_TAG_KEYWORD), 0, NULL);
+    testEndMessage(val != NULL && !strcmp(val, "na_invoice_5.5x8.5in"),
+                   "got \"%s\"", val ? val : "(null)");
+    ippDelete(attrs2);
+
+    testBegin("ppdLoadAttributes(borderless size listed twice) is borderless");
+    ppdMarkOption(ppd2, "PageSize", "Statement.FB");
+    attrs2 = ppdLoadAttributes(ppd2);
+    ipp_attribute_t *margin =
+      ippFindAttribute(attrs2, "media-col-default/media-bottom-margin",
+                       IPP_TAG_INTEGER);
+    testEndMessage(margin != NULL && ippGetInteger(margin, 0) == 0,
+                   "got %d", margin ? ippGetInteger(margin, 0) : -1);
+    ippDelete(attrs2);
+    ppdClose(ppd2);
+  }
+
+  // T72 — A custom size which the printer does not support cannot be the
+  //       default size, so the default size of the PPD file stays.
+  testBegin("ppdLoadAttributes(unsupported custom size) has media-default");
+  ppdMarkOption(ppd, "PageSize", "Custom.2000x2000");
+  attrs = ppdLoadAttributes(ppd);
+  val = ippGetString(ippFindAttribute(attrs, "media-default",
+                                      IPP_TAG_KEYWORD), 0, NULL);
+  testEndMessage(val != NULL && !strcmp(val, "na_letter_8.5x11in"),
+                 "got \"%s\"", val ? val : "(null)");
+  ippDelete(attrs);
+
 
   // =========================================================================
   // Cleanup

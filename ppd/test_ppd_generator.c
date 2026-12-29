@@ -1903,5 +1903,43 @@ main(void)
   }
 
 
+  // T66 — The generated PPD should preserve the queue's binding edge.
+  {
+    const char *sides[] = { "one-sided", "two-sided-long-edge",
+                            "two-sided-short-edge" };
+    const struct
+    {
+      int count;
+      const char *value;
+      const char *expected;
+    } cases[] = {
+      { 3, "two-sided-long-edge",  "DuplexNoTumble" },
+      { 3, "two-sided-short-edge", "DuplexTumble" },
+      { 3, "one-sided",            "None" },
+      { 3, NULL,                   "None" },
+      { 2, "two-sided-short-edge", "None" }
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i ++)
+    {
+      testBegin("sides-default %s with %d choices -> %s",
+                cases[i].value ? cases[i].value : "(absent)",
+                cases[i].count, cases[i].expected);
+      resp = make_pdf_ipp();
+      ippAddStrings(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD, "sides-supported",
+                    cases[i].count, NULL, sides);
+      if (cases[i].value)
+        ippAddString(resp, IPP_TAG_PRINTER, IPP_TAG_KEYWORD, "sides-default",
+                     NULL, cases[i].value);
+      ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+      if (ppd)
+        ppdMarkDefaults(ppd);
+      choice = ppd ? ppdFindMarkedChoice(ppd, "Duplex") : NULL;
+      testEnd(choice && !strcmp(choice->choice, cases[i].expected));
+      ppdClose(ppd);
+      ippDelete(resp);
+    }
+  }
+
   return (testsPassed ? 0 : 1);
 }

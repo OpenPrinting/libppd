@@ -2580,13 +2580,29 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
        ippFindAttribute(supported, "print-quality-supported",
 			IPP_TAG_ENUM)) != NULL)
   {
+    const char *default_quality = "Normal";
+
+    defattr = ippFindAttribute(supported, "print-quality-default", IPP_TAG_ENUM);
+    if (defattr)
+    {
+      int value = ippGetInteger(defattr, 0);
+
+      if (ippContainsInteger(quality, value))
+      {
+        if (value == IPP_QUALITY_DRAFT)
+          default_quality = "Draft";
+        else if (value == IPP_QUALITY_HIGH)
+          default_quality = "High";
+      }
+    }
+
     human_readable = cfCatalogLookUpOption("print-quality", opt_strings_catalog,
 					   printer_opt_strings_catalog);
     cupsFilePrintf(fp, "*OpenUI *cupsPrintQuality/%s: PickOne\n"
 		   "*OrderDependency: 10 AnySetup *cupsPrintQuality\n"
-		   "*DefaultcupsPrintQuality: Normal\n",
+		   "*DefaultcupsPrintQuality: %s\n",
 		   ppd_label(human_readable, "Print Quality", label,
-			     sizeof(label)));
+			     sizeof(label)), default_quality);
     if (ippContainsInteger(quality, IPP_QUALITY_DRAFT))
     {
       human_readable = cfCatalogLookUpChoice("3", "print-quality",

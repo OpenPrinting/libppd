@@ -186,7 +186,7 @@ static const char test_ppd_text[] =
 //
 
 static ppd_file_t *
-load_test_ppd(void)
+load_test_ppd(const char *extra)
 {
   FILE         *f;			// Temporary FILE
   ppd_file_t   *ppd;			// Parsed PPD handle
@@ -200,6 +200,8 @@ load_test_ppd(void)
     return (NULL);
   }
   fputs(test_ppd_text, f);
+  if (extra)
+    fputs(extra, f);
   rewind(f);
   ppd = ppdOpen(f);
   fclose(f);
@@ -287,7 +289,7 @@ main(void)
   //       PPD-text bug in this test, not a libppd bug, so we surface the
   //       exact error string via testEndMessage / testError.
   testBegin("ppdOpen(embedded test PPD)");
-  ppd = load_test_ppd();
+  ppd = load_test_ppd(NULL);
   if (!ppd)
   {
     testEnd(false);
@@ -360,7 +362,7 @@ main(void)
   // =========================================================================
   // Group 4: Orientation, print-quality, and finishings defaults (T09-T13)
   //
-  // These are hard-coded constant attributes in ppdLoadAttributes():
+  // Expected values for the embedded PPD:
   //   orientation-requested-default       = IPP_ORIENT_PORTRAIT
   //   orientation-requested-supported     = {PORT, LAND, REV_LAND, REV_PORT}
   //   print-quality-default               = IPP_QUALITY_NORMAL
@@ -382,10 +384,44 @@ main(void)
   testEndMessage(attr != NULL && ippGetCount(attr) == 4,
                  "count=%d", attr ? ippGetCount(attr) : -1);
 
-  // T11 — Hard-coded default print quality.
+  // T11 — Without cupsPrintQuality, the default is Normal.
   testBegin("attrs contains print-quality-default == IPP_QUALITY_NORMAL");
   attr = ippFindAttribute(attrs, "print-quality-default", IPP_TAG_ENUM);
   testEnd(attr != NULL && ippGetInteger(attr, 0) == IPP_QUALITY_NORMAL);
+
+  // Filter attributes follow the active choice, including a job override.
+  {
+    ppd_file_t *quality_ppd = load_test_ppd(
+        "*OpenUI *cupsPrintQuality/Print Quality: PickOne\n"
+        "*DefaultcupsPrintQuality: High\n"
+        "*cupsPrintQuality Draft/Draft: \"\"\n"
+        "*cupsPrintQuality Normal/Normal: \"\"\n"
+        "*cupsPrintQuality High/High: \"\"\n"
+        "*CloseUI: *cupsPrintQuality\n");
+    ipp_t *quality_attrs;
+
+    testBegin("DefaultcupsPrintQuality High sets print-quality-default");
+    if (!quality_ppd)
+    {
+      testEnd(false);
+      ippDelete(attrs);
+      ppdClose(ppd);
+      return (1);
+    }
+    ppdMarkDefaults(quality_ppd);
+    quality_attrs = ppdLoadAttributes(quality_ppd);
+    attr = ippFindAttribute(quality_attrs, "print-quality-default", IPP_TAG_ENUM);
+    testEnd(attr != NULL && ippGetInteger(attr, 0) == IPP_QUALITY_HIGH);
+    ippDelete(quality_attrs);
+
+    testBegin("Marked Draft overrides DefaultcupsPrintQuality High");
+    ppdMarkOption(quality_ppd, "cupsPrintQuality", "Draft");
+    quality_attrs = ppdLoadAttributes(quality_ppd);
+    attr = ippFindAttribute(quality_attrs, "print-quality-default", IPP_TAG_ENUM);
+    testEnd(attr != NULL && ippGetInteger(attr, 0) == IPP_QUALITY_DRAFT);
+    ippDelete(quality_attrs);
+    ppdClose(quality_ppd);
+  }
 
   // T12 — print-quality-supported is a static three-element array.
   testBegin("attrs contains print-quality-supported with 3 entries");

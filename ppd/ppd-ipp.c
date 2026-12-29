@@ -328,6 +328,7 @@ ppdLoadAttributes(
   int		xres = 0,		// Default horizontal resolution
 		yres = 0;		// Default vertical resolution
   int           is_texttotext;
+  int           quality = IPP_QUALITY_NORMAL; // Default print quality
   int		num_items;		// Number of IPP attribute values
   const char	*items[20];		// IPP attribute values
   char		item_buf[64];		// RS value
@@ -1298,8 +1299,15 @@ ppdLoadAttributes(
 		NULL, print_content_optimize_supported);
 
   // print-quality-default
+  if ((ppd_choice = ppdFindMarkedChoice(ppd, "cupsPrintQuality")) != NULL)
+  {
+    if (!strcasecmp(ppd_choice->choice, "Draft"))
+      quality = IPP_QUALITY_DRAFT;
+    else if (!strcasecmp(ppd_choice->choice, "High"))
+      quality = IPP_QUALITY_HIGH;
+  }
   ippAddInteger(attrs, IPP_TAG_PRINTER, IPP_TAG_ENUM, "print-quality-default",
-		IPP_QUALITY_NORMAL);
+                quality);
 
   // print-quality-supported
   ippAddIntegers(attrs, IPP_TAG_PRINTER, IPP_TAG_ENUM,

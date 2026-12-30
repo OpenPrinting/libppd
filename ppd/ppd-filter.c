@@ -389,14 +389,17 @@ ppdFilterLoadPPD(cf_filter_data_t *data) // I/O - Job and printer data
   // Find out whether we can do hardware copies/collate
   //
 
-  if (data->copies == 1)
+  // For PDF jobs, let pdftopdf generate copies above the device limit.
+  // It tells downstream filters how many copies are left to make.
+  // imagetopdf does not pass on that information.
+  if (data->copies == 1 ||
+      (data->content_type && !strcasecmp(data->content_type, "application/pdf") &&
+       ppd->cache && data->copies > ppd->cache->max_copies))
   {
-    // 1 copy, hardware copies/collate do not make difference
     hw_copies = false;
     hw_collate = false;
   }
-  else if (!ppd->manual_copies && ppd->cache &&
-	   data->copies <= ppd->cache->max_copies)
+  else if (!ppd->manual_copies)
   {
     // Hardware copy generation available
     hw_copies = true;
@@ -444,7 +447,8 @@ ppdFilterLoadPPD(cf_filter_data_t *data) // I/O - Job and printer data
   }
   else
   {
-    // Let pdftopdf make the copies if the printer cannot handle them all.
+    // We have "*cupsManualCopies: True" =>
+    // Software copies/collate
     hw_copies = false;
     hw_collate = false;
   }

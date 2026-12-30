@@ -28,6 +28,28 @@
 
 extern char **environ;
 
+#ifdef CF_FILTER_SANDBOX_DATA_EXT
+//
+// Filter functions which only convert print data. ppdFilterUniversal() calls
+// all the other ones through cfFilterChain(), and ppdFilterExternalCUPS() runs
+// drivers which can do anything.
+//
+
+#  define PPD_FILTER_SANDBOX_DATA_EXT CF_FILTER_SANDBOX_DATA_EXT PPD_FILTER_DATA_EXT
+
+static const cf_filter_function_t sandbox_functions[] =
+{
+  ppdFilterImageToPDF,
+  ppdFilterImageToPS,
+  ppdFilterPDFToPDF,
+  ppdFilterPDFToPS,
+  ppdFilterPSToPS,
+  ppdFilterRasterToPS,
+  NULL
+};
+#endif // CF_FILTER_SANDBOX_DATA_EXT
+
+
 //
 // 'ppdFilterCUPSWrapper()' - Wrapper function to use a filter function as
 //                            classic CUPS filter
@@ -302,6 +324,16 @@ ppdFilterLoadPPD(cf_filter_data_t *data) // I/O - Job and printer data
 
   if (!filter_data_ext || !filter_data_ext->ppd)
     return (-1);
+
+#ifdef CF_FILTER_SANDBOX_DATA_EXT
+  //
+  // Let cfFilterChain() and cfFilterPOpen() sandbox our filter functions which
+  // only convert print data, like the ones of libcupsfilters
+  //
+
+  cfFilterDataAddExt(data, PPD_FILTER_SANDBOX_DATA_EXT,
+		     (void *)sandbox_functions);
+#endif // CF_FILTER_SANDBOX_DATA_EXT
 
   //
   // Prepare PPD file and mark options
@@ -1018,6 +1050,10 @@ ppdFilterFreePPDFile(cf_filter_data_t *data) // I - Job and printer data
 void
 ppdFilterFreePPD(cf_filter_data_t *data) // I - Job and printer data
 {
+#ifdef CF_FILTER_SANDBOX_DATA_EXT
+  cfFilterDataRemoveExt(data, PPD_FILTER_SANDBOX_DATA_EXT);
+#endif // CF_FILTER_SANDBOX_DATA_EXT
+
   if (data->printer_attrs)
   {
     ippDelete(data->printer_attrs);
@@ -1555,6 +1591,7 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
   ppd_cache_t *cache;
   cups_array_t *filter_chain;
   cf_filter_filter_in_chain_t extra_filter, universal_filter;
+  bool call_universal = true;
   int ret;
   cf_logfunc_t log = data->logfunc;
   void *ld = data->logdata;
@@ -1773,10 +1810,15 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
     // libppd's ppdFilterPDFToPDF() filter function which adds PPD's JCL/PJL
     if (!strncmp(input, "image/", 6) &&
 	strcmp(input + 6, "urf") && strcmp(input + 6, "pwg-raster"))
+    {
       // Input is an image file: call only ppdFilterImageToPDF() as
       // cfFilterImageToPDF() + ppdFilterPDFToPDF() would apply the margins
       // twice
-      return ppdFilterImageToPDF(inputfd, outputfd, inputseekable, data, NULL);
+      call_universal = false;
+      extra_filter.function = ppdFilterImageToPDF;
+      extra_filter.parameters = NULL;
+      extra_filter.name = "imagetopdf+JCL";
+    }
     else
     {
       // Any other input format: Replace the cfFilterPDFToPDF() call by
@@ -1808,7 +1850,8 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
       universal_filter.name = "imagetopdf";
     }
     filter_chain = cupsArrayNew(NULL, NULL, NULL, 0, NULL, NULL);
-    cupsArrayAdd(filter_chain, &universal_filter);
+    if (call_universal)
+      cupsArrayAdd(filter_chain, &universal_filter);
     cupsArrayAdd(filter_chain, &extra_filter);
     ret = cfFilterChain(inputfd, outputfd, inputseekable, data,
 			filter_chain);

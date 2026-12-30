@@ -3610,8 +3610,6 @@ ppdcSource::write_file(const char *f)	// I - File to write
 		  cupsFilePrintf(fp, "%d\n", d->model_number);
 		  break;
 	    }
-
-	    cupsFilePuts(fp, ")\n");
 	    break;
 
         default :

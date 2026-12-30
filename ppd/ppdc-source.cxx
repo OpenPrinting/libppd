@@ -1302,15 +1302,21 @@ ppdcSource::get_integer(const char *v)	// I - Value string
       else
       {
         // NAME logicop value
+	char name[256];
+	size_t namelen;
+
 	for (newv = (char *)v + 1;
 	     *newv && (isalnum(*newv & 255) || *newv == '_');
 	     newv ++);
 	  // do nothing
 
-        ch    = *newv;
-	*newv = '\0';
+	namelen = (size_t)(newv - v);
+	if (namelen >= sizeof(name))
+	  namelen = sizeof(name) - 1;
+	memcpy(name, v, namelen);
+	name[namelen] = '\0';
 
-        if ((var = find_variable(v)) != NULL)
+        if ((var = find_variable(name)) != NULL)
 	{
 	  if (!var->value || !var->value->value || !var->value->value[0])
 	    temp = 0;
@@ -1324,7 +1330,6 @@ ppdcSource::get_integer(const char *v)	// I - Value string
 	else
 	  temp = 0;
 
-        *newv = ch;
 	while (isspace(*newv & 255))
 	  newv ++;
 
@@ -1384,10 +1389,13 @@ ppdcSource::get_integer(const char *v)	// I - Value string
 		 *newv && (isalnum(*newv & 255) || *newv == '_');
 		 newv ++);
 
-	    ch    = *newv;
-	    *newv = '\0';
+	    namelen = (size_t)(newv - v);
+	    if (namelen >= sizeof(name))
+	      namelen = sizeof(name) - 1;
+	    memcpy(name, v, namelen);
+	    name[namelen] = '\0';
 
-	    if ((var = find_variable(v)) != NULL)
+	    if ((var = find_variable(name)) != NULL)
 	    {
 	      if (!var->value || !var->value->value || !var->value->value[0])
 		temp2 = 0;
@@ -1400,8 +1408,6 @@ ppdcSource::get_integer(const char *v)	// I - Value string
 	    }
 	    else
 	      temp2 = 0;
-
-	    *newv = ch;
           }
 
 	  // Do the comparison...

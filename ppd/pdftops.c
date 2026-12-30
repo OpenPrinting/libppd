@@ -101,6 +101,7 @@ const char *pstops_exclude_page_management[] =
   "position",
   "saturation",
   "scaling",
+  "sheet-collate",
   NULL
 };
 

@@ -395,7 +395,8 @@ ppdFilterLoadPPD(cf_filter_data_t *data) // I/O - Job and printer data
     hw_copies = false;
     hw_collate = false;
   }
-  else if (!ppd->manual_copies)
+  else if (!ppd->manual_copies && ppd->cache &&
+	   data->copies <= ppd->cache->max_copies)
   {
     // Hardware copy generation available
     hw_copies = true;
@@ -443,8 +444,7 @@ ppdFilterLoadPPD(cf_filter_data_t *data) // I/O - Job and printer data
   }
   else
   {
-    // We have "*cupsManualCopies: True" =>
-    // Software copies/collate
+    // Let pdftopdf make the copies if the printer cannot handle them all.
     hw_copies = false;
     hw_collate = false;
   }

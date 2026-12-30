@@ -104,6 +104,48 @@ if [ "$input_pages" != 8 ] || [ "$layout_pages" != 4 ] || [ "$output_pages" != 4
     status=1
 fi
 
+# A tall image spans three tiles. Use a printer that needs software copies
+# and compare rendered sides with a single, normally ordered job.
+(
+    sed -e 's/^\*cupsManualCopies: False/*cupsManualCopies: True/' \
+        -e '/^\*cupsMaxCopies:/d' "$PPD" > "$work/manual.ppd"
+    PPD=$work/manual.ppd
+    "$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -g400x2000 -r72 \
+        "-sOutputFile=$work/image.png" -c '0 0 400 600 rectfill
+        0.6 setgray 0 680 400 620 rectfill 0.3 setgray 0 1340 400 660 rectfill showpage'
+    image_options='PageSize=A4 ppi=72 emit-jcl=false pdftops-renderer=gs'
+    CONTENT_TYPE=image/png "$filter" imagetopdf 1 test Image 2 \
+        "$image_options Collate=False" "$work/image.png" > "$work/tiles.pdf"
+    if [ "$(page_count "$work/tiles.pdf")" != 3 ]; then
+        echo "Expected one set of tiles before pdftops." >&2
+        exit 1
+    fi
+
+    CONTENT_TYPE=application/vnd.cups-pdf "$filter" pdftops 1 test Image 1 \
+        "$image_options" "$work/tiles.pdf" > "$work/ref.ps"
+    "$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pgmraw -r10 \
+        "-sOutputFile=$work/ref-%d.pgm" -f "$work/ref.ps"
+    check_image()
+    {
+        name=$1
+        CONTENT_TYPE=image/png "$filter" universal 1 test Image "$2" \
+            "$image_options $3" "$work/image.png" > "$work/image.ps"
+        "$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pgmraw -r10 \
+            "-sOutputFile=$work/$name-%d.pgm" -f "$work/image.ps"
+        shift 3
+        side=0
+        for tile in "$@"; do
+            side=$((side + 1))
+            cmp "$work/ref-$tile.pgm" "$work/$name-$side.pgm"
+        done
+        set -- "$work"/"$name"-*.pgm
+        [ "$#" = "$side" ] || { echo "$name expected $side sides, got $#" >&2; exit 1; }
+    }
+    check_image copies 2 'Collate=False' 1 1 2 2 3 3
+    check_image reverse 2 'sheet-collate=collated OutputOrder=Reverse' 3 2 1 3 2 1
+    check_image selected 2 'page-ranges=2' 2 2
+)
+
 # The printer can make copies but cannot collate. With Collate=True the
 # PDF already contains both copies. Count rendered sides, since pdfwrite
 # alone does not show extra copies requested by setpagedevice.

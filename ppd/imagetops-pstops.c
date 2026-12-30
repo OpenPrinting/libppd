@@ -84,6 +84,8 @@ typedef struct				// **** Document information ****
 		slow_collate,		// Collate copies by hand?
 		slow_duplex,		// Duplex pages slowly?
 		slow_order,		// Reverse pages slowly?
+		repeat_pages,		// Repeat each imposed side before advancing?
+		ps2write,		// Ghostscript PDF objects in the page body?
 		use_ESPshowpage;	// Use ESPshowpage?
   cups_array_t	*pages;			// Pages in document
   cups_file_t	*temp;			// Temporary file, if any
@@ -2198,6 +2200,11 @@ copy_comments(pstops_doc_t *doc,	// I - Document info
 
       saw_bounding_box = 1;
     }
+    else if (!strncmp(line, "%%Creator:", 10) && strstr(line, "(ps2write)"))
+    {
+      doc->ps2write = 1;
+      doc_printf(doc, "%s\n", line);
+    }
     else if (!strncmp(line, "%%For:", 6))
     {
       saw_for = 1;
@@ -2446,12 +2453,12 @@ copy_dsc(pstops_doc_t *doc,		// I - Document info
   // Make additional copies as necessary...
   //
 
-  number = doc->slow_order ? 0 : doc->page;
+  number = (doc->slow_order || doc->repeat_pages) ? 0 : doc->page;
 
   if (doc->temp && (!iscanceled || !iscanceled(icd)) &&
       cupsArrayGetCount(doc->pages) > 0)
   {
-    int	copy;				// Current copy
+    int	copy, repeat;			// Current job and side copies
 
 
     //
@@ -2466,7 +2473,7 @@ copy_dsc(pstops_doc_t *doc,		// I - Document info
     // Make the copies...
     //
 
-    if (doc->slow_collate)
+    if (doc->slow_collate && !doc->repeat_pages)
       copy = !doc->slow_order;
     else
       copy = doc->copies - 1;
@@ -2533,6 +2540,7 @@ copy_dsc(pstops_doc_t *doc,		// I - Document info
       pageinfo = doc->slow_order ? (pstops_page_t *)cupsArrayGetLast(doc->pages) :
                                    (pstops_page_t *)cupsArrayGetFirst(doc->pages);
 
+      repeat = 0;
       while (pageinfo)
       {
 
@@ -2567,6 +2575,9 @@ copy_dsc(pstops_doc_t *doc,		// I - Document info
 
 	copy_bytes(doc, pageinfo->offset, (size_t)pageinfo->length);
 
+	if (doc->repeat_pages && ++ repeat < doc->copies)
+	  continue;
+	repeat = 0;
 	pageinfo = doc->slow_order ?
 	  (pstops_page_t *)cupsArrayGetPrev(doc->pages) :
 	  (pstops_page_t *)cupsArrayGetNext(doc->pages);
@@ -3073,7 +3084,7 @@ copy_page(pstops_doc_t *doc,		// I - Document info
   // Output the page header as needed...
   //
 
-  if (!doc->slow_order && first_page)
+  if (!doc->slow_order && !doc->repeat_pages && first_page)
   {
     if ((!ppd || !ppd->num_filters) && log)
       log(ld, CF_LOGLEVEL_CONTROL,
@@ -3660,7 +3671,7 @@ doc_write(pstops_doc_t *doc,		// I - Document information
           const char   *s,		// I - Data to send
 	  size_t       len)		// I - Number of bytes to send
 {
-  if (!doc->slow_order)
+  if (!doc->slow_order && !doc->repeat_pages)
     fwrite(s, 1, len, doc->outputfp);
 
   if (doc->temp)
@@ -3676,7 +3687,7 @@ static void
 end_nup(pstops_doc_t *doc,		// I - Document information
         int          number)		// I - Page number
 {
-  if (doc->number_up > 1)
+  if (doc->number_up > 1 || (doc->slow_collate && doc->ps2write))
     doc_puts(doc, "userdict/ESPsave get restore\n");
 
   switch (doc->number_up)
@@ -4142,6 +4153,9 @@ set_pstops_options(
     doc->collate = strcasecmp(val, "separate-documents-uncollated-copies") != 0;
   }
 
+  if ((val = cupsGetOption("sheet-collate", num_options, options)) != NULL)
+    doc->collate = !strcasecmp(val, "collated");
+
   if ((val = cupsGetOption("Collate", num_options, options)) != NULL &&
       (!strcasecmp(val, "true") ||!strcasecmp(val, "on") ||
        !strcasecmp(val, "yes")))
@@ -4258,9 +4272,11 @@ set_pstops_options(
   // OutputOrder
   //
 
-  if ((val = cupsGetOption("OutputOrder", num_options, options)) != NULL)
+  if ((val = cupsGetOption("OutputOrder", num_options, options)) != NULL ||
+      (val = cupsGetOption("output-order", num_options, options)) != NULL ||
+      (val = cupsGetOption("page-delivery", num_options, options)) != NULL)
   {
-    if (!strcasecmp(val, "Reverse"))
+    if (!strcasecmp(val, "Reverse") || !strcasecmp(val, "reverse-order"))
       doc->output_order = 1;
   }
   else if (ppd)
@@ -4341,7 +4357,11 @@ set_pstops_options(
     max_copies = 9999;
 
   if (doc->copies > max_copies)
+  {
+    // For simplex uncollated jobs, replay each complete sheet in place.
+    doc->repeat_pages = doc->copies > 1 && !doc->Duplex && !doc->collate;
     doc->collate = 1;
+  }
   else if (ppd && ppd->manual_copies && doc->Duplex && doc->copies > 1)
   {
     //
@@ -4540,7 +4560,9 @@ start_nup(pstops_doc_t *doc,		// I - Document information
   void          *ld = doc->logdata;
 
 
-  if (doc->number_up > 1)
+  // ps2write defines PDF objects in each page. Replaying a page without
+  // restoring its state attempts to define the same objects a second time.
+  if (doc->number_up > 1 || (doc->slow_collate && doc->ps2write))
     doc_puts(doc, "userdict/ESPsave save put\n");
 
   pos   = (number - 1) % doc->number_up;

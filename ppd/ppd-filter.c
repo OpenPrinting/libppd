@@ -24,6 +24,7 @@
 #include <sys/wait.h>
 #include <cups/file.h>
 #include <cups/array.h>
+#include <cupsfilters/ipp.h>
 
 extern char **environ;
 
@@ -1444,6 +1445,29 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
 
 
 //
+// When pdftops follows, leave copies and output order to pstops. It must
+// select and group the image tiles into sheets before repeating them.
+//
+
+static int
+image_to_pdf_for_ps(int inputfd, int outputfd, int inputseekable,
+                    cf_filter_data_t *data, void *parameters)
+{
+  cf_filter_data_t single = *data;
+  int ret;
+
+  single.copies = 1;
+  single.options = NULL;
+  single.num_options = cfJoinJobOptionsAndAttrs(data, 0, &single.options);
+  single.num_options = cupsAddOption("OutputOrder", "Normal",
+                                    single.num_options, &single.options);
+  ret = cfFilterImageToPDF(inputfd, outputfd, inputseekable, &single, parameters);
+  cupsFreeOptions(single.num_options, single.options);
+  return (ret);
+}
+
+
+//
 // 'ppdFilterImageToPDF()' - Wrapper for the filter function
 //                           cfFilterImageToPDF() to add PPD file
 //                           support to it.
@@ -1456,6 +1480,11 @@ ppdFilterImageToPDF(int inputfd,          // I - File descriptor input stream
 		    cf_filter_data_t *data, // I - Job and printer data
 		    void *parameters)     // I - Filter-specific parameters
 {
+  if (data->final_content_type &&
+      (!strcasecmp(data->final_content_type, "application/postscript") ||
+       !strcasecmp(data->final_content_type, "application/vnd.cups-postscript")))
+    return image_to_pdf_for_ps(inputfd, outputfd, inputseekable, data, parameters);
+
   return ppdFilterEmitJCL(inputfd, outputfd, inputseekable, data,
 			  parameters, cfFilterImageToPDF);
 }
@@ -1766,6 +1795,14 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
     universal_filter.function = cfFilterUniversal;
     universal_filter.parameters = &universal_parameters;
     universal_filter.name = "universal";
+    if (extra_filter.function == ppdFilterPDFToPS &&
+        !strncasecmp(input, "image/", 6) &&
+        strcasecmp(input + 6, "urf") && strcasecmp(input + 6, "pwg-raster"))
+    {
+      universal_filter.function = image_to_pdf_for_ps;
+      universal_filter.parameters = NULL;
+      universal_filter.name = "imagetopdf";
+    }
     filter_chain = cupsArrayNew(NULL, NULL, NULL, 0, NULL, NULL);
     cupsArrayAdd(filter_chain, &universal_filter);
     cupsArrayAdd(filter_chain, &extra_filter);

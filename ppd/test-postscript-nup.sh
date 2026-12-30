@@ -38,6 +38,7 @@ cat > "$PPD" <<'EOF'
 *LanguageLevel: "3"
 *ColorDevice: True
 *cupsManualCopies: False
+*cupsMaxCopies: 2
 *OpenUI *Copies: PickOne
 *OrderDependency: 10 AnySetup *Copies
 *DefaultCopies: 1
@@ -109,6 +110,10 @@ fi
 # alone does not show extra copies requested by setpagedevice.
 for collate in True False; do
     run_filters 2 "$options Collate=$collate"
+    if [ "$collate" = False ] && [ "$(page_count "$work/layout.pdf")" != 4 ]; then
+        echo "Expected the printer to make uncollated copies at its limit." >&2
+        status=1
+    fi
     "$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pgmraw -r10 \
         "-sOutputFile=$work/side-$collate-%d.pgm" -f "$work/output.ps"
     set -- "$work"/side-"$collate"-*.pgm
@@ -116,5 +121,26 @@ for collate in True False; do
         echo "Expected 8 sides for two copies with Collate=$collate, got $#." >&2
         status=1
     fi
+done
+
+# Above the printer's limit, pdftopdf must make the uncollated copies.
+# Replaying the PostScript job can give the right count in the wrong order.
+run_filters 3 "$options Collate=False"
+"$gs" -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pgmraw -r10 \
+    "-sOutputFile=$work/triple-%d.pgm" -f "$work/output.ps"
+set -- "$work"/triple-*.pgm
+if [ "$(page_count "$work/layout.pdf")" != 12 ] || [ "$#" != 12 ]; then
+    echo "Expected 12 PDF and rendered sides for three software copies." >&2
+    exit 1
+fi
+side=1
+for reference in 1 3 5 7; do
+    for copy in 1 2 3; do
+        if ! cmp "$work/side-False-$reference.pgm" "$work/triple-$side.pgm"; then
+            echo "Unexpected content on side $side (copy $copy)." >&2
+            exit 1
+        fi
+        side=$((side + 1))
+    done
 done
 exit "$status"

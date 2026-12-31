@@ -350,7 +350,7 @@ ppdFilterPSToPS(int inputfd,		// I - File descriptor input stream
 
 	if (check_range(input_page_number, doc.inputPageRange, NULL))
 	{
-          while (bytes > 0)
+          do
           {
             ssize_t off = 0;
             while (off < bytes)
@@ -367,10 +367,10 @@ ppdFilterPSToPS(int inputfd,		// I - File descriptor input stream
               off += w;
             }
             bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
-            if (bytes <= 0 || !strncmp(buffer, "%%Page:", 7) ||
+            if (!strncmp(buffer, "%%Page:", 7) ||
                 !strncmp(buffer, "%%Trailer", 9))
               break;
-          }
+          } while (bytes > 0);
 	}
 	else
 	{

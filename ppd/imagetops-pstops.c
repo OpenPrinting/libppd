@@ -291,9 +291,20 @@ ppdFilterPSToPS(int inputfd,		// I - File descriptor input stream
     {
       if (log) log(ld, CF_LOGLEVEL_ERROR,
 		   "ppdFilterPSToPS: Unable to create pipe for input-page-ranges");
+      close(inputfd);
       return (1);
     }
-    if ((pstops_pid = fork()) == 0)
+    pstops_pid = fork();
+    if (pstops_pid < 0)
+    {
+      if (log) log(ld, CF_LOGLEVEL_ERROR,
+		   "ppdFilterPSToPS: Unable to fork for input-page-ranges");
+      close(proc_pipe[0]);
+      close(proc_pipe[1]);
+      close(inputfd);
+      return (1);
+    }
+    else if (pstops_pid == 0)
     {
       close(proc_pipe[0]);
 
@@ -304,58 +315,98 @@ ppdFilterPSToPS(int inputfd,		// I - File descriptor input stream
 	  if (log) log(ld, CF_LOGLEVEL_DEBUG,
 		       "ppdFilterPSToPS: Unable to open input data stream.");
         }
-
-	exit (1);
+        close(proc_pipe[1]);
+	_exit(1);
       }
 
-      bytes = cupsFileGetLine(fp,buffer,sizeof(buffer));
+      buffer[0] = '\0';
+      bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
 
-      while (strncmp(buffer, "%%Page:", 7) && strncmp(buffer, "%%Trailer", 9))
+      while (bytes > 0 && strncmp(buffer, "%%Page:", 7) &&
+             strncmp(buffer, "%%Trailer", 9))
       {
-	bytes = write(proc_pipe[1], buffer, bytes);
-	if ((bytes = cupsFileGetLine(fp, buffer, sizeof(buffer))) == 0)
-	  break;
+        ssize_t off = 0;
+        while (off < bytes)
+        {
+          ssize_t w = write(proc_pipe[1], buffer + off, (size_t)(bytes - off));
+          if (w < 0)
+          {
+            if (errno == EINTR)
+              continue;
+            cupsFileClose(fp);
+            close(proc_pipe[1]);
+            _exit(1);
+          }
+          off += w;
+        }
+        bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
       }
 
       int input_page_number = 0;
 
-      while (!strncmp(buffer, "%%Page:", 7))
+      while (bytes > 0 && !strncmp(buffer, "%%Page:", 7))
       {
 	input_page_number ++;
 
-	if(check_range(input_page_number,doc.inputPageRange,NULL))
+	if (check_range(input_page_number, doc.inputPageRange, NULL))
 	{
-          bytes = write(proc_pipe[1], buffer, bytes);
-          bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
-	  while(strncmp(buffer, "%%Page:", 7) &&
-		strncmp(buffer, "%%Trailer", 9))
-	  {
-	    bytes = write(proc_pipe[1], buffer, bytes);
-	    bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
-	  }
+          while (bytes > 0)
+          {
+            ssize_t off = 0;
+            while (off < bytes)
+            {
+              ssize_t w = write(proc_pipe[1], buffer + off, (size_t)(bytes - off));
+              if (w < 0)
+              {
+                if (errno == EINTR)
+                  continue;
+                cupsFileClose(fp);
+                close(proc_pipe[1]);
+                _exit(1);
+              }
+              off += w;
+            }
+            bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
+            if (bytes <= 0 || !strncmp(buffer, "%%Page:", 7) ||
+                !strncmp(buffer, "%%Trailer", 9))
+              break;
+          }
 	}
 	else
 	{
-	  bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
-	  while(strncmp(buffer, "%%Page:", 7) &&
-		strncmp(buffer, "%%Trailer", 9))
-	    bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
+          bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
+          while (bytes > 0 && strncmp(buffer, "%%Page:", 7) &&
+                 strncmp(buffer, "%%Trailer", 9))
+            bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
 	}
       }
-      while (bytes)
+      while (bytes > 0)
       {
-        bytes = write(proc_pipe[1], buffer, bytes);
-        bytes= cupsFileGetLine(fp,buffer,sizeof(buffer));
+        ssize_t off = 0;
+        while (off < bytes)
+        {
+          ssize_t w = write(proc_pipe[1], buffer + off, (size_t)(bytes - off));
+          if (w < 0)
+          {
+            if (errno == EINTR)
+              continue;
+            cupsFileClose(fp);
+            close(proc_pipe[1]);
+            _exit(1);
+          }
+          off += w;
+        }
+        bytes = cupsFileGetLine(fp, buffer, sizeof(buffer));
       }
       close(proc_pipe[1]);
       cupsFileClose(fp);
-      exit(0);
+      _exit(0);
     }
     else
     {
       close(proc_pipe[1]);
       close(inputfd);
-      inputfd=proc_pipe[0];
+      inputfd = proc_pipe[0];
     }
   }
 
@@ -370,7 +421,9 @@ ppdFilterPSToPS(int inputfd,		// I - File descriptor input stream
       if (log) log(ld, CF_LOGLEVEL_DEBUG,
 		   "ppdFilterPSToPS: Unable to open input data stream.");
     }
-
+    close(inputfd);
+    if (pstops_pid > 0)
+      while (waitpid(pstops_pid, &childStatus, 0) < 0 && errno == EINTR);
     return (1);
   }
 
@@ -387,7 +440,8 @@ ppdFilterPSToPS(int inputfd,		// I - File descriptor input stream
     }
 
     cupsFileClose(inputfp);
-
+    if (pstops_pid > 0)
+      while (waitpid(pstops_pid, &childStatus, 0) < 0 && errno == EINTR);
     return (1);
   }
 

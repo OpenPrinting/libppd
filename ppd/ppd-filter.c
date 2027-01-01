@@ -37,8 +37,12 @@ extern char **environ;
 
 #  define PPD_FILTER_SANDBOX_DATA_EXT CF_FILTER_SANDBOX_DATA_EXT PPD_FILTER_DATA_EXT
 
+static int image_to_pdf_for_ps(int inputfd, int outputfd, int inputseekable,
+			       cf_filter_data_t *data, void *parameters);
+
 static const cf_filter_function_t sandbox_functions[] =
 {
+  image_to_pdf_for_ps,
   ppdFilterImageToPDF,
   ppdFilterImageToPS,
   ppdFilterPDFToPDF,

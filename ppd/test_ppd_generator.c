@@ -1941,5 +1941,40 @@ main(void)
     }
   }
 
+  // T67 — The plain "staple", "punch", "bind" and "edge-stitch" finishings
+  //       (4, 5, 7, 9), without a position, get the SingleAuto, BindAuto
+  //       and EdgeStitchAuto choices.
+  testBegin("plain finishings staple, punch, bind, edge-stitch get their choices");
+  resp = make_pdf_ipp();
+  {
+    static const int fin[] = { 3, 4, 5, 7, 9 };
+
+    ippAddIntegers(resp, IPP_TAG_PRINTER, IPP_TAG_ENUM, "finishings-supported",
+                   5, fin);
+  }
+  ppd = generate_and_open(resp, buffer, sizeof(buffer), NULL);
+  {
+    ppd_choice_t *staple = NULL, *bind = NULL, *edge = NULL, *punch = NULL;
+
+    if ((option = ppd ? ppdFindOption(ppd, "StapleLocation") : NULL) != NULL)
+    {
+      staple = ppdFindChoice(option, "SingleAuto");
+      bind   = ppdFindChoice(option, "BindAuto");
+      edge   = ppdFindChoice(option, "EdgeStitchAuto");
+    }
+    if ((option = ppd ? ppdFindOption(ppd, "PunchMedia") : NULL) != NULL)
+      punch = ppdFindChoice(option, "SingleAuto");
+
+    testEndMessage(staple && bind && edge && punch &&
+                   ppdFindAttr(ppd, "cupsIPPFinishings", "4") &&
+                   ppdFindAttr(ppd, "cupsIPPFinishings", "5") &&
+                   ppdFindAttr(ppd, "cupsIPPFinishings", "7") &&
+                   ppdFindAttr(ppd, "cupsIPPFinishings", "9"),
+                   "staple=%d bind=%d edge-stitch=%d punch=%d", staple != NULL,
+                   bind != NULL, edge != NULL, punch != NULL);
+  }
+  ppdClose(ppd);
+  ippDelete(resp);
+
   return (testsPassed ? 0 : 1);
 }

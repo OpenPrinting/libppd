@@ -2202,7 +2202,10 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       if (!strncmp(keyword, "staple-", 7) ||
 	  !strncmp(keyword, "bind-", 5) ||
 	  !strncmp(keyword, "edge-stitch-", 12) ||
-	  !strcmp(keyword, "saddle-stitch"))
+	  !strcmp(keyword, "saddle-stitch") ||
+	  !strcmp(keyword, "staple") ||
+	  !strcmp(keyword, "bind") ||
+	  !strcmp(keyword, "edge-stitch"))
         break;
     }
 
@@ -2231,7 +2234,10 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
         if (strncmp(keyword, "staple-", 7) &&
 	    strncmp(keyword, "bind-", 5) &&
 	    strncmp(keyword, "edge-stitch-", 12) &&
-	    strcmp(keyword, "saddle-stitch"))
+	    strcmp(keyword, "saddle-stitch") &&
+	    strcmp(keyword, "staple") &&
+	    strcmp(keyword, "bind") &&
+	    strcmp(keyword, "edge-stitch"))
           continue;
 
         if (cupsArrayFind(names, (char *)keyword))
@@ -2331,7 +2337,8 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
       value   = ippGetInteger(attr, i);
       keyword = ippEnumString("finishings", value);
 
-      if (!strncmp(keyword, "cups-punch-", 11) ||
+      if (!strcmp(keyword, "punch") ||
+	  !strncmp(keyword, "cups-punch-", 11) ||
 	  !strncmp(keyword, "punch-", 6))
         break;
     }
@@ -2360,7 +2367,7 @@ ppdCreatePPDFromIPP2(char         *buffer,          // I - Filename buffer
 
         if (!strncmp(keyword, "cups-punch-", 11))
           keyword += 5;
-        else if (strncmp(keyword, "punch-", 6))
+        else if (strcmp(keyword, "punch") && strncmp(keyword, "punch-", 6))
           continue;
 
         if (cupsArrayFind(names, (char *)keyword))

@@ -1337,11 +1337,14 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
 		     strerror(errno));
 	if (inputfd >= 0)
 	  close(inputfd);
+	if (outputfd >= 0 && outputfd != inputfd)
+	  close(outputfd);
 	return (1);
       }
       while ((bytes = read(inputfd, buf, sizeof(buf))) > 0)
 	fwrite(buf, 1, (size_t)bytes, fp);
-      close(inputfd);
+      if (inputfd >= 0 && inputfd != outputfd)
+	close(inputfd);
       fclose(fp);
       ret = 0;
     }
@@ -1359,6 +1362,10 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
       if (log) log(ld, CF_LOGLEVEL_ERROR,
 		   "ppdFilterEmitJCL: Could not create pipe for ouput: %s",
 		   strerror(errno));
+      if (inputfd >= 0)
+	close(inputfd);
+      if (outputfd >= 0 && outputfd != inputfd)
+	close(outputfd);
       return (1);
     }
 
@@ -1389,11 +1396,15 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
 		   "ppdFilterEmitJCL: Unable to fork process for filter function.");
       close(outfds[0]);
       close(outfds[1]);
+      if (inputfd >= 0)
+	close(inputfd);
+      if (outputfd >= 0 && outputfd != inputfd)
+	close(outputfd);
       retval = 1;
       goto out;
     }
 
-    if (inputfd >= 0)
+    if (inputfd >= 0 && inputfd != outputfd)
       close(inputfd);
     close(outfds[1]);
   }
@@ -1431,7 +1442,10 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
     if (log) log(ld, CF_LOGLEVEL_ERROR,
 		 "ppdFilterEmitJCL: Unable to open output stream: %s",
 		 strerror(errno));
-    close(outfds[0]);
+    if (outfds[0] != outputfd)
+      close(outfds[0]);
+    if (outputfd >= 0)
+      close(outputfd);
     if (!streaming)
       while (waitpid(pid, &status, 0) < 0 && errno == EINTR);
     return (1);
@@ -1445,7 +1459,8 @@ ppdFilterEmitJCL(int inputfd,         // I - File descriptor input stream
   }
   while ((bytes = read(outfds[0], buf, sizeof(buf))) > 0)
     fwrite(buf, 1, (size_t)bytes, fp);
-  close(outfds[0]);
+  if (outfds[0] != outputfd)
+    close(outfds[0]);
   if (filter_data_ext)
     ppdEmitJCLEnd(filter_data_ext->ppd, fp);
   fclose(fp);
@@ -1620,6 +1635,10 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
   {
     if (log) log(ld, CF_LOGLEVEL_ERROR,
 		 "ppdFilterUniversal: No input data format supplied.");
+    if (inputfd >= 0)
+      close(inputfd);
+    if (outputfd >= 0 && outputfd != inputfd)
+      close(outputfd);
     return (1);
   }
 
@@ -1631,6 +1650,10 @@ ppdFilterUniversal(int inputfd,         // I - File descriptor input stream
     {
       if (log) log(ld, CF_LOGLEVEL_ERROR,
 		   "ppdFilterUniversal: No output data format supplied.");
+      if (inputfd >= 0)
+	close(inputfd);
+      if (outputfd >= 0 && outputfd != inputfd)
+	close(outputfd);
       return (1);
     }
   }

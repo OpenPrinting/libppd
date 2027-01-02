@@ -148,8 +148,37 @@ ppdGetOptions(cups_option_t **options,	// O - Options
     else
       ppd_cache = ppd->cache;
 
-    // TODO: Fix me - values are names, not numbers... Also need to support
-    // finishings-col
+    // finishings-col: honor job finishings-col, or printer finishings-col-default
+    // only when neither job finishings-col nor job finishings is present.
+    if ((attr = ippFindAttribute(job_attrs, "finishings-col",
+				 IPP_TAG_BEGIN_COLLECTION)) == NULL &&
+	ippFindAttribute(job_attrs, "finishings", IPP_TAG_ZERO) == NULL)
+      attr = ippFindAttribute(printer_attrs, "finishings-col-default",
+			      IPP_TAG_BEGIN_COLLECTION);
+
+    if (attr)
+    {
+      int	fcount = ippGetCount(attr);
+      for (int fi = 0; fi < fcount; fi ++)
+      {
+	ipp_t *fcol = ippGetCollection(attr, fi);
+	ipp_attribute_t *tmpl = fcol ? ippFindAttribute(fcol,
+							"finishing-template",
+							IPP_TAG_ZERO) : NULL;
+	const char *tstr = tmpl ? ippGetString(tmpl, 0, NULL) : NULL;
+	if (tstr)
+	{
+	  int fval = ippEnumValue("finishings", tstr);
+	  if (fval > 0)
+	    num_options =
+	      ppdCacheGetFinishingOptions(ppd_cache, NULL,
+					  (ipp_finishings_t)fval,
+					  num_options, options);
+	}
+      }
+    }
+
+    // TODO: Fix me - values are names, not numbers...
     if ((attr = ippFindAttribute(job_attrs, "finishings", IPP_TAG_ZERO))
 	== NULL)
       attr = ippFindAttribute(printer_attrs, "finishings-default",

@@ -157,21 +157,24 @@ ppdGetOptions(cups_option_t **options,	// O - Options
 
     if (attr)
     {
-      char	*ptr;			// Pointer into value
+      int	i, count;		// Looping vars
       int	fin;			// Current value
+      ipp_tag_t	tag = ippGetValueTag(attr);
 
-      ippAttributeString(attr, valstr, sizeof(valstr));
-      value = valstr;
-
-      for (fin = strtol(value, &ptr, 10); fin > 0; fin = strtol(ptr + 1, &ptr, 10))
+      for (i = 0, count = ippGetCount(attr); i < count; i ++)
       {
-	num_options =
-	  ppdCacheGetFinishingOptions(ppd_cache, NULL,
-				      (ipp_finishings_t)fin,
-				      num_options, options);
-
-	if (*ptr != ',')
-	  break;
+	if (tag == IPP_TAG_ENUM || tag == IPP_TAG_INTEGER)
+	  fin = ippGetInteger(attr, i);
+	else
+	{
+	  const char *str = ippGetString(attr, i, NULL);
+	  fin = str ? ippEnumValue("finishings", str) : 0;
+	}
+	if (fin > 0)
+	  num_options =
+	    ppdCacheGetFinishingOptions(ppd_cache, NULL,
+					(ipp_finishings_t)fin,
+					num_options, options);
       }
     }
 
